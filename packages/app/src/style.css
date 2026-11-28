@@ -20,6 +20,11 @@
   box-sizing: border-box;
 }
 
+html,
+body,
+#root {
+  height: 100%;
+}
 body {
   margin: 0;
   background: var(--bg);
@@ -153,8 +158,7 @@ textarea {
   display: grid;
   grid-template-columns: 1fr 340px;
   grid-template-rows: auto 1fr;
-  height: 100vh;
-  height: 100dvh;
+  height: 100%;
 }
 .topbar {
   grid-column: 1 / -1;
