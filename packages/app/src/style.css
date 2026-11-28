@@ -548,3 +548,237 @@ textarea {
     max-height: none;
   }
 }
+
+.small {
+  font-size: 12px;
+}
+.bad {
+  color: #f08a86;
+}
+button.primary {
+  background: var(--accent);
+  color: #1b1a24;
+  border-color: var(--accent);
+}
+button.danger {
+  color: #f08a86;
+}
+.tools-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 8px;
+}
+.gallery-title {
+  font-size: 15px;
+  margin: 20px 0 8px;
+}
+
+/* ── 도트 공방 ── */
+.workshop {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+.ws-head h1 {
+  margin: 6px 0 2px;
+}
+.ws-head p {
+  margin: 0 0 16px;
+}
+.ws-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr) minmax(240px, 300px);
+  gap: 12px;
+  align-items: start;
+}
+.ws-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.ws-card h2 {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 4px 0 0;
+  letter-spacing: 0.5px;
+}
+.drop {
+  background: repeating-conic-gradient(#2a2836 0% 25%, #33313f 0% 50%) 0 0 / 16px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  padding: 8px;
+}
+.drop img {
+  max-width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+}
+.samples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ws-result {
+  justify-items: start;
+}
+.editor-row {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.pixel-editor {
+  width: min(384px, 100%);
+  height: auto;
+  image-rendering: pixelated;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  touch-action: none;
+  cursor: crosshair;
+}
+.preview-col {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+.anim-preview {
+  image-rendering: pixelated;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 4px;
+  border: 2px solid var(--line);
+}
+.swatch.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--bg) inset;
+}
+.form {
+  display: grid;
+  gap: 10px;
+}
+.form label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.form label.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.form select,
+.form input:not([type='checkbox']) {
+  width: 100%;
+}
+.map-json textarea {
+  width: 100%;
+  height: 140px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 11px;
+}
+.tiles-view {
+  display: grid;
+  gap: 8px;
+  max-width: 100%;
+}
+.tile-map {
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  border: 1px solid var(--line);
+}
+.tile-set {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tile-set canvas {
+  image-rendering: pixelated;
+  border: 1px solid var(--line);
+}
+.library {
+  margin-top: 12px;
+}
+.lib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+}
+.lib-grid figure {
+  margin: 0;
+  display: flex;
+  gap: 10px;
+  background: var(--panel-2);
+  border-radius: 8px;
+  padding: 10px;
+  min-width: 0;
+}
+.lib-grid img {
+  width: 64px;
+  height: 64px;
+  image-rendering: pixelated;
+  flex: none;
+}
+.lib-grid figcaption {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+}
+.lib-grid code {
+  font-size: 11px;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.lib-grid label {
+  display: grid;
+  gap: 2px;
+}
+.lib-grid figure.group {
+  flex-direction: column;
+}
+.lib-grid .strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+}
+.lib-grid .strip img {
+  width: 32px;
+  height: 32px;
+}
+.lib-grid .row {
+  display: flex;
+  gap: 6px;
+}
+.lib-grid .row button {
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+@media (max-width: 980px) {
+  .ws-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

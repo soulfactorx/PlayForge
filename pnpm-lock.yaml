@@ -29,6 +29,9 @@ importers:
       '@playforge/core':
         specifier: workspace:*
         version: link:../core
+      '@playforge/pixelizer':
+        specifier: workspace:*
+        version: link:../pixelizer
       '@playforge/render':
         specifier: workspace:*
         version: link:../render
@@ -60,6 +63,12 @@ importers:
       zod:
         specifier: 3.23.8
         version: 3.23.8
+
+  packages/pixelizer:
+    dependencies:
+      '@playforge/render':
+        specifier: workspace:*
+        version: link:../render
 
   packages/render:
     dependencies:

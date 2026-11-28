@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { Gallery } from './Gallery';
 import { Game } from './Game';
 import { PACKS, type PackEntry } from './packs';
+import { Workshop } from './Workshop';
 
 type Screen =
   | { kind: 'menu' }
   | { kind: 'gallery' }
+  | { kind: 'workshop' }
   | { kind: 'game'; rulepack: PackEntry['rulepack']; scenario: PackEntry['scenarios'][number] };
 
 export function App() {
@@ -15,6 +17,7 @@ export function App() {
     return <Game rulepack={screen.rulepack} scenario={screen.scenario} onExit={() => setScreen({ kind: 'menu' })} />;
   }
   if (screen.kind === 'gallery') return <Gallery onExit={() => setScreen({ kind: 'menu' })} />;
+  if (screen.kind === 'workshop') return <Workshop onExit={() => setScreen({ kind: 'menu' })} />;
 
   return (
     <div className="menu">
@@ -41,9 +44,16 @@ export function App() {
             </div>
           </section>
         ))}
-        <button className="link" onClick={() => setScreen({ kind: 'gallery' })}>
-          도트 에셋 갤러리 보기 →
-        </button>
+        <section className="pack tools-row">
+          <button className="scenario" onClick={() => setScreen({ kind: 'workshop' })}>
+            <strong>도트 공방</strong>
+            <span>일러스트 한 장으로 캐릭터·아이템·배경 타일을 만들어 게임에 넣습니다.</span>
+          </button>
+          <button className="scenario" onClick={() => setScreen({ kind: 'gallery' })}>
+            <strong>도트 에셋 갤러리</strong>
+            <span>기본 스프라이트와 내 에셋을 해상도별로 봅니다.</span>
+          </button>
+        </section>
       </main>
     </div>
   );

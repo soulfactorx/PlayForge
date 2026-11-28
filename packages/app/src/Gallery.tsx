@@ -1,10 +1,12 @@
-import { PALETTE, SPRITES, spriteDataUrl } from '@playforge/render';
+import { PALETTE, SPRITES, customSpriteKeys, spriteDataUrl, spriteOverrides } from '@playforge/render';
 import { useMemo, useState } from 'react';
 import { ResolutionPicker, loadResolution, saveResolution } from './settings';
 
 export function Gallery({ onExit }: { onExit: () => void }) {
   const [res, setRes] = useState(loadResolution);
   const items = useMemo(() => Object.keys(SPRITES).map((k) => ({ key: k, url: spriteDataUrl(k, 96, res) })), [res]);
+  const mine = useMemo(() => customSpriteKeys().map((k) => ({ key: k, url: spriteDataUrl(k, 96) })), []);
+  const ovr = spriteOverrides();
   return (
     <div className="menu">
       <header className="menu-head">
@@ -26,11 +28,28 @@ export function Gallery({ onExit }: { onExit: () => void }) {
           <span key={c} style={{ background: c! }} title={c!} />
         ))}
       </div>
+      {mine.length > 0 && (
+        <>
+          <h2 className="gallery-title">내 에셋</h2>
+          <div className="gallery">
+            {mine.map((it) => (
+              <figure key={it.key}>
+                <img src={it.url} alt={it.key} />
+                <figcaption>{it.key}</figcaption>
+              </figure>
+            ))}
+          </div>
+          <h2 className="gallery-title">기본 스프라이트</h2>
+        </>
+      )}
       <div className="gallery">
         {items.map((it) => (
           <figure key={it.key}>
             <img src={it.url} alt={it.key} />
-            <figcaption>{it.key}</figcaption>
+            <figcaption>
+              {it.key}
+              {ovr[it.key] && <small className="good"> → {ovr[it.key]}</small>}
+            </figcaption>
           </figure>
         ))}
       </div>

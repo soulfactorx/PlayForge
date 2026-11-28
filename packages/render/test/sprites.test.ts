@@ -33,3 +33,20 @@ describe('스프라이트 해상도', () => {
     expect(buildSprite('grass', 32)[0]).toEqual(buildSprite('grass', 32)[0]);
   });
 });
+
+import { customSprite, setCustomSprites, setSpriteOverrides, spriteVersion } from '../src/index.js';
+
+describe('사용자 에셋', () => {
+  it('등록한 에셋으로 기본 스프라이트를 바꿔 그린다', () => {
+    const frame = new Uint8Array(24 * 24).fill(1);
+    const v0 = spriteVersion();
+    setCustomSprites({ my_test: customSprite({ size: 24, palette: [null, '#ff0000'], frames: [frame] }) });
+    setSpriteOverrides({ hero: 'my_test' });
+    expect(spriteVersion()).toBeGreaterThan(v0);
+    expect(buildSprite('hero', 16)[0]).toBe(frame); // 해상도와 무관하게 고정 크기
+    expect(buildSprite('my_test', 48)[0]).toHaveLength(24 * 24);
+    setSpriteOverrides({});
+    expect(buildSprite('hero', 16)[0]).toHaveLength(256);
+    setCustomSprites({});
+  });
+});

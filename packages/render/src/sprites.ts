@@ -42,8 +42,12 @@ type ColorName = keyof typeof C;
 export type Frame = Uint8Array;
 
 export interface SpriteDef {
-  /** 해상도 n에서 프레임들을 만든다 */
+  /** 해상도 n에서 프레임들을 만든다 (size가 정해진 에셋은 n을 무시) */
   build: (n: number) => Frame[];
+  /** 자체 팔레트 (없으면 PALETTE). 0번은 투명 */
+  palette?: readonly (string | null)[];
+  /** 고정 크기 (사용자 에셋). 없으면 해상도 n */
+  size?: number;
   /** 프레임당 ms (애니메이션) */
   frameMs: number;
   /** 발밑 그림자를 그릴지 (사람·건물) */
@@ -523,7 +527,62 @@ export const SPRITES: Record<string, SpriteDef> = {
 /** 정의되지 않은 키를 위한 대체 그림: 보라색 체크무늬 */
 export const MISSING: SpriteDef = tile([(n) => new Canvas(n).each((_x, _y, fx, fy) => ((Math.floor(fx / 4) + Math.floor(fy / 4)) % 2 ? C.p : C.o))]);
 
+// ─── 사용자 에셋 등록 ──────────────────────────────────────────────────
+
+const CUSTOM = new Map<string, SpriteDef>();
+let overrides: Record<string, string> = {};
+let version = 0;
+
+/** 바뀔 때마다 증가 (렌더러 캐시 무효화) */
+export function spriteVersion(): number {
+  return version;
+}
+
+/** 고정 크기·자체 팔레트를 가진 사용자 스프라이트 */
+export function customSprite(opts: {
+  size: number;
+  palette: readonly (string | null)[];
+  frames: Frame[];
+  frameMs?: number;
+  shadow?: boolean;
+}): SpriteDef {
+  return {
+    build: () => opts.frames,
+    palette: opts.palette,
+    size: opts.size,
+    frameMs: opts.frameMs ?? 260,
+    shadow: opts.shadow ?? false,
+  };
+}
+
+/** 사용자 스프라이트 전체를 교체한다 */
+export function setCustomSprites(defs: Record<string, SpriteDef>): void {
+  CUSTOM.clear();
+  for (const [k, d] of Object.entries(defs)) CUSTOM.set(k, d);
+  version++;
+}
+
+/** 기본 스프라이트를 다른 스프라이트로 바꿔 그린다. 예: { hero: 'my_arin' } */
+export function setSpriteOverrides(map: Record<string, string>): void {
+  overrides = { ...map };
+  version++;
+}
+
+export function spriteOverrides(): Readonly<Record<string, string>> {
+  return overrides;
+}
+
+/** 교체 규칙을 적용한 스프라이트 정의 */
+export function getSprite(key: string): SpriteDef {
+  const k = overrides[key] ?? key;
+  return CUSTOM.get(k) ?? SPRITES[k] ?? MISSING;
+}
+
+export function customSpriteKeys(): string[] {
+  return [...CUSTOM.keys()];
+}
+
 /** 테스트·도구용: 해상도 n에서 스프라이트 프레임 */
 export function buildSprite(key: string, n: number): Frame[] {
-  return (SPRITES[key] ?? MISSING).build(n);
+  return getSprite(key).build(n);
 }

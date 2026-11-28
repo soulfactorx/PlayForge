@@ -1,5 +1,5 @@
 import type { Entity, Simulation } from '@playforge/core';
-import { MISSING, PALETTE, SPRITES, TILE, type Resolution, type SpriteDef } from './sprites.js';
+import { PALETTE, TILE, getSprite, spriteVersion, type Resolution, type SpriteDef } from './sprites.js';
 
 type Canvas = HTMLCanvasElement | OffscreenCanvas;
 
@@ -14,18 +14,25 @@ function makeCanvas(w: number, h: number): Canvas {
 /** 팔레트 인덱스 프레임을 캔버스로 굽는다 (스프라이트·해상도마다 한 번) */
 class Atlas {
   private readonly cache = new Map<string, Canvas[]>();
+  private version = -1;
 
   frames(key: string, n: number): { canvases: Canvas[]; def: SpriteDef } {
-    const def = SPRITES[key] ?? MISSING;
+    if (this.version !== spriteVersion()) {
+      this.cache.clear();
+      this.version = spriteVersion();
+    }
+    const def = getSprite(key);
     const ck = `${key}@${n}`;
     let canvases = this.cache.get(ck);
     if (!canvases) {
+      const palette = def.palette ?? PALETTE;
       canvases = def.build(n).map((f) => {
-        const c = makeCanvas(n, n);
+        const m = Math.round(Math.sqrt(f.length));
+        const c = makeCanvas(m, m);
         const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-        const img = ctx.createImageData(n, n);
+        const img = ctx.createImageData(m, m);
         for (let i = 0; i < f.length; i++) {
-          const hex = PALETTE[f[i]!];
+          const hex = palette[f[i]!];
           if (!hex) continue;
           img.data[i * 4] = parseInt(hex.slice(1, 3), 16);
           img.data[i * 4 + 1] = parseInt(hex.slice(3, 5), 16);
@@ -84,6 +91,7 @@ export class MapRenderer {
   private moving = new Set<number>();
   private ground: Canvas | null = null;
   private groundSim: Simulation | null = null;
+  private groundVersion = -1;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -180,11 +188,12 @@ export class MapRenderer {
         const key = sim.tileAt(x, y);
         if (!key) continue;
         const { canvases } = this.atlas.frames(key, n);
-        if (canvases.length === 1) ctx.drawImage(canvases[0]! as CanvasImageSource, x * n, y * n);
+        if (canvases.length === 1) ctx.drawImage(canvases[0]! as CanvasImageSource, x * n, y * n, n, n);
       }
     }
     this.ground = c;
     this.groundSim = sim;
+    this.groundVersion = spriteVersion();
   }
 
   /**
@@ -196,7 +205,7 @@ export class MapRenderer {
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = '#14131b';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (this.groundSim !== sim) this.bakeGround(sim);
+    if (this.groundSim !== sim || this.groundVersion !== spriteVersion()) this.bakeGround(sim);
 
     const s = this.scale;
     const { width, height } = sim.scenario.map;
