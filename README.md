@@ -7,7 +7,7 @@
 | 단계 | 내용 | 상태 |
 | --- | --- | --- |
 | 1 | 엔진 코어 (엔티티·속성·규칙·틱·저장, 규칙 언어) | 완료: 카페 룰팩 헤드리스 실행 |
-| 2 | MVP 플레이 (도트 월드 렌더러, 관리자·아바타 모드, 국가 운영 룰팩) | 예정 |
+| 2 | MVP 플레이 (도트 월드 렌더러, 관리자·아바타 모드, 국가 운영 룰팩) | 완료: 웹에서 카페·국가 운영 플레이 |
 | 3 | 도트 변환기 | 예정 |
 | 4 | 창작 도구 | 예정 |
 | 5 | 규모 확장 | 예정 |
@@ -19,6 +19,9 @@ pnpm install
 pnpm test                                                     # 테스트
 pnpm sim packs/cafe/scenarios/first-cafe.json --days 3 --bot cafe   # 화면 없이 3일 운영
 pnpm sim packs/cafe/scenarios/first-cafe.json --days 3              # 아무 명령 없이 (재고가 떨어진다)
+pnpm sim packs/kingdom/scenarios/crown-road.json --days 300 --bot kingdom  # 평민에서 왕까지
+pnpm --filter @playforge/app dev                                      # 웹에서 플레이 (http://localhost:5173)
+SINGLE=1 pnpm --filter @playforge/app build                           # HTML 파일 하나로 빌드
 ```
 
 ## 구조
@@ -29,7 +32,10 @@ packages/core/   시뮬레이션 엔진 (장르 무관)
   src/schema.ts  룰팩·시나리오 형식 (zod)
   src/compile.ts 룰팩 검증 + 모든 식을 미리 파싱·정적 검사
   src/simulation.ts  틱 진행, 명령, 이벤트, 목표, 저장/불러오기/리플레이
-packs/cafe/      카페 운영 룰팩 + 시나리오
+packages/render/ 도트 렌더러 (16px, 16색 팔레트, 코드로 생성한 스프라이트, 카메라·보간·선택)
+packages/app/    웹 플레이 화면 (React): HUD, 배속, 정보·명령 패널, 기록, 룰 편집기, 에셋 갤러리
+packs/cafe/      카페 운영 룰팩 + 시나리오 (관리자 모드)
+packs/kingdom/   국가 운영 룰팩 + 시나리오 (아바타 모드: 평민 → 기사 → 영주 → 국왕)
 tools/           헤드리스 실행기(sim.ts), 테스트용 자동 플레이어(bots.ts)
 ```
 
@@ -82,10 +88,24 @@ tools/           헤드리스 실행기(sim.ts), 테스트용 자동 플레이�
 
 | 분류 | 함수 |
 | --- | --- |
-| 수학 | `min max abs floor ceil round(x, 자릿수?) sqrt pow clamp distance text` |
-| 난수 (시드 기반) | `random() random_int(a, b) chance(p) pick(a, b, ...)` |
-| 조회·집계 | `get(id) exists(id) count/any/first("타입", 조건?) all("타입", 조건) sum/avg("타입", 값, 조건?) nearest("타입", x, y, 조건?)` |
+| 수학·문자 | `min max abs floor ceil round(x, 자릿수?) sqrt pow clamp distance text josa(단어, "이/가")` |
+| 난수 (시드 기반) | `random() random_int(a, b) chance(p) pick(a, b, ...) random_entity("타입", 조건?)` |
+| 조회·집계 | `get(id) exists(id) tile(x, y) count/any/first("타입", 조건?) all("타입", 조건) sum/avg/best("타입", 값, 조건?) nearest("타입", x, y, 조건?)` |
 | 효과 (do 안에서만) | `spawn("타입", x?, y?) destroy(e) move_toward(e, x, y, 칸?) emit("이벤트", 값?) log(텍스트)` |
+
+### 화면·플레이 설정
+
+| 위치 | 키 | 의미 |
+| --- | --- | --- |
+| 룰팩 | `avatarType` | 아바타 모드에서 조종하는 엔티티 타입. 규칙에서 `player`로 접근 |
+| 룰팩 | `ui.hud` | 화면 상단에 항상 보일 전역 값 |
+| 룰팩 | `ui.moveAction` | 방향키에 연결할 명령 (매개변수 `dx`, `dy`) |
+| 룰팩 | `ui.ticksPerSecond`, `ui.clock` | 1배속 속도, 시계 표시 (`start` 분, `minutesPerTick`) |
+| 엔티티 타입 | `sprite`, `spriteBy` | 스프라이트 이름, 속성 값에 따라 바뀌는 스프라이트 |
+| 속성 | `hidden` | 정보 카드에서 숨김 (내부 계산용) |
+| 명령 | `avatarOnly` | 플레이어 자신에게만 쓰는 명령 |
+| 시나리오 | `map.tiles`, `map.legend` | 글자 지도 → 타일 이름 |
+| 시나리오 | `controlMode`, `avatar` | `manager`/`avatar`/`observer`, 조종할 엔티티 순번 |
 
 ### 실행 순서 (한 틱)
 

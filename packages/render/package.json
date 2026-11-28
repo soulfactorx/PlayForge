@@ -1,0 +1,8 @@
+{
+  "name": "@playforge/render",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "dependencies": { "@playforge/core": "workspace:*" }
+}

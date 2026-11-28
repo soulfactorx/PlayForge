@@ -12,6 +12,8 @@ export const PropDefSchema = z.union([
       min: z.number().optional(),
       max: z.number().optional(),
       int: z.boolean().optional(),
+      /** 화면의 정보 카드에서 숨긴다 (내부 계산용 값) */
+      hidden: z.boolean().optional(),
       /** 생성 시 [a, b] 범위의 난수로 초기화 (int면 정수) */
       random: z.tuple([z.number(), z.number()]).optional(),
       /** 생성 시 목록 중 하나를 무작위로 선택 */
@@ -75,6 +77,8 @@ export const ActionSchema = z
     description: z.string().optional(),
     /** 대상 엔티티 타입. 지정하면 명령에 target이 필요하고 self로 접근 */
     for: IdSchema.optional(),
+    /** 플레이어 아바타만 대상으로 쓸 수 있는 명령 (for는 avatarType이어야 함) */
+    avatarOnly: z.boolean().optional(),
     params: z.record(IdSchema, ParamDefSchema).default({}),
     /** 실행 가능 조건 */
     if: z.string().optional(),
@@ -96,6 +100,8 @@ export const EntityTypeSchema = z
     label: z.string().optional(),
     /** 렌더러가 쓸 스프라이트 키 (2단계에서 사용) */
     sprite: z.string().optional(),
+    /** 속성 값에 따라 스프라이트를 바꾼다. 예: { prop: "job", map: { "기사": "knight" } } */
+    spriteBy: z.object({ prop: IdSchema, map: z.record(z.string(), z.string()) }).strict().optional(),
     props: z.record(IdSchema, PropDefSchema).default({}),
   })
   .strict();
@@ -121,6 +127,21 @@ export const RulepackSchema = z
     rules: z.array(RuleSchema).default([]),
     actions: z.array(ActionSchema).default([]),
     goals: z.array(GoalSchema).default([]),
+    /** 아바타 모드에서 플레이어가 조종하는 엔티티 타입. 규칙에서 player로 접근 */
+    avatarType: IdSchema.optional(),
+    ui: z
+      .object({
+        /** 화면 상단에 항상 보여줄 전역 값 */
+        hud: z.array(IdSchema).default([]),
+        /** 방향키에 연결할 명령 (avatarType 대상, 매개변수 dx, dy) */
+        moveAction: IdSchema.optional(),
+        /** 1배속에서 초당 틱 수 */
+        ticksPerSecond: z.number().min(0.1).max(120).default(8),
+        /** 시계 표시: 하루 시작 시각(분)과 틱당 분 */
+        clock: z.object({ start: z.number().min(0).default(0), minutesPerTick: z.number().min(0) }).strict().optional(),
+      })
+      .strict()
+      .default({}),
   })
   .strict();
 
@@ -134,7 +155,17 @@ export const ScenarioSchema = z
     rulepack: IdSchema,
     seed: z.number().int(),
     controlMode: z.enum(['manager', 'avatar', 'observer']).default('manager'),
-    map: z.object({ width: z.number().int().min(1), height: z.number().int().min(1) }).strict(),
+    map: z
+      .object({
+        width: z.number().int().min(1),
+        height: z.number().int().min(1),
+        /** 한 줄에 한 행. 각 글자는 legend의 타일 이름으로 바뀐다 */
+        tiles: z.array(z.string()).optional(),
+        legend: z.record(z.string().length(1), z.string()).default({}),
+      })
+      .strict(),
+    /** 아바타 모드: entities 중 플레이어가 조종할 엔티티의 순번(0부터) */
+    avatar: z.number().int().min(0).optional(),
     /** 룰팩 전역 값의 시작값 덮어쓰기 */
     globals: z.record(IdSchema, PrimSchema).default({}),
     entities: z

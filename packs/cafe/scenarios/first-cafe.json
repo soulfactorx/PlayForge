@@ -6,6 +6,33 @@
   "rulepack": "cafe",
   "seed": 20261128,
   "controlMode": "manager",
-  "map": { "width": 12, "height": 8 },
-  "entities": [{ "type": "barista", "x": 6, "y": 1 }]
+  "map": {
+    "width": 12,
+    "height": 8,
+    "tiles": [
+      "WWWWWWWWWWWW",
+      "WP........PW",
+      "W...CCCCC..W",
+      "W..........W",
+      "W.T......T.W",
+      "W..........W",
+      "W.T......T.W",
+      "WWWWWWDWWWWW"
+    ],
+    "legend": {
+      "W": "wall",
+      "P": "plant",
+      ".": "floor",
+      "C": "counter",
+      "T": "table",
+      "D": "door"
+    }
+  },
+  "entities": [
+    {
+      "type": "barista",
+      "x": 6,
+      "y": 1
+    }
+  ]
 }

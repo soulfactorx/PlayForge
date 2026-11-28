@@ -32,6 +32,7 @@ export const FUNCTIONS: Record<string, FnSpec> = {
   clamp: { kind: 'pure', min: 3, max: 3, doc: 'clamp(x, 최소, 최대)' },
   distance: { kind: 'pure', min: 4, max: 4, doc: 'distance(x1, y1, x2, y2) 맨해튼 거리' },
   text: { kind: 'pure', min: 1, max: 1, doc: 'text(x) 문자열로 변환' },
+  josa: { kind: 'pure', min: 2, max: 2, doc: 'josa(단어, "이/가") 받침에 맞는 조사를 붙인다 (이/가, 을/를, 은/는, 과/와, 으로/로)' },
 
   // 난수 (시드 기반)
   random: { kind: 'random', min: 0, max: 0, doc: 'random() 0 이상 1 미만' },
@@ -41,6 +42,7 @@ export const FUNCTIONS: Record<string, FnSpec> = {
 
   // 엔티티 조회 / 집계
   get: { kind: 'pure', min: 1, max: 1, doc: 'get(id) 엔티티 (없으면 null)' },
+  tile: { kind: 'pure', min: 2, max: 2, doc: 'tile(x, y) 그 칸의 타일 이름 (맵 밖이면 null)' },
   exists: { kind: 'pure', min: 1, max: 1, doc: 'exists(id) 엔티티가 있는지' },
   count: { kind: 'pure', min: 1, max: 2, typeArg: true, itFrom: 1, doc: 'count("타입", 조건?) 개수' },
   any: { kind: 'pure', min: 1, max: 2, typeArg: true, itFrom: 1, doc: 'any("타입", 조건?) 하나라도 있는지' },
@@ -48,6 +50,14 @@ export const FUNCTIONS: Record<string, FnSpec> = {
   sum: { kind: 'pure', min: 2, max: 3, typeArg: true, itFrom: 1, doc: 'sum("타입", 값, 조건?) 합계' },
   avg: { kind: 'pure', min: 2, max: 3, typeArg: true, itFrom: 1, doc: 'avg("타입", 값, 조건?) 평균 (없으면 0)' },
   first: { kind: 'pure', min: 1, max: 2, typeArg: true, itFrom: 1, doc: 'first("타입", 조건?) 가장 먼저 생긴 엔티티' },
+  best: {
+    kind: 'pure', min: 2, max: 3, typeArg: true, itFrom: 1,
+    doc: 'best("타입", 값, 조건?) 값이 가장 큰 엔티티',
+  },
+  random_entity: {
+    kind: 'random', min: 1, max: 2, typeArg: true, itFrom: 1,
+    doc: 'random_entity("타입", 조건?) 무작위 엔티티 (없으면 null)',
+  },
   nearest: {
     kind: 'pure', min: 3, max: 4, typeArg: true, itFrom: 3,
     doc: 'nearest("타입", x, y, 조건?) 가장 가까운 엔티티',

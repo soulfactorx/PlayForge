@@ -1,0 +1,309 @@
+{
+  "format": "playforge-scenario",
+  "id": "crown_road",
+  "name": "왕관으로 가는 길",
+  "description": "작은 가문 '새벽가'의 농부 아린이 되어, 300일 안에 왕좌에 오르자. 방향키로 걷고, 마을 근처에서 일하고, 왕도에서 기사가 되자.",
+  "rulepack": "kingdom",
+  "seed": 1337,
+  "controlMode": "avatar",
+  "avatar": 9,
+  "map": {
+    "width": 24,
+    "height": 16,
+    "tiles": [
+      "TTTgghMMMMhgggMMMTTgTTTg",
+      "TTgTgghMMgghgggghTgTTTgT",
+      "TgTTggghgfffhfffghTTTgTT",
+      "gTTTgggghfffrfffgghggggh",
+      "TTgghgggghggrghgggghggTg",
+      "TTggghgggghgrgghgggghggT",
+      "ThgggghgggghrggghgggghTT",
+      "gghgggghggggrgggghggggTT",
+      "ggghrrrrrrrrrrrrrrrrrgTh",
+      "ggfffffgghggrghgggffffgT",
+      "hgfffffggghgrgghggffffTT",
+      "ghgggghgggghrggghgggghTT",
+      "g~~~~gghgfffrfffTTTgTThg",
+      "g~~~~~gghfffgfffTThTTTgh",
+      "g~~~~gggghgggfffTgTTTggg",
+      "hgggghgggghgggghgTTThTgg"
+    ],
+    "legend": {
+      "g": "grass",
+      "h": "grass2",
+      "r": "road",
+      "T": "tree",
+      "M": "mountain",
+      "~": "water",
+      "f": "field"
+    }
+  },
+  "entities": [
+    {
+      "type": "house",
+      "x": 0,
+      "y": 0,
+      "props": {
+        "name": "아르덴가",
+        "prestige": 150,
+        "gold": 300
+      }
+    },
+    {
+      "type": "house",
+      "x": 0,
+      "y": 0,
+      "props": {
+        "name": "벨모어가",
+        "prestige": 80,
+        "gold": 120
+      }
+    },
+    {
+      "type": "house",
+      "x": 0,
+      "y": 0,
+      "props": {
+        "name": "칼렌가",
+        "prestige": 60,
+        "gold": 100
+      }
+    },
+    {
+      "type": "house",
+      "x": 0,
+      "y": 0,
+      "props": {
+        "name": "새벽가",
+        "prestige": 5,
+        "gold": 0
+      }
+    },
+    {
+      "type": "fief",
+      "x": 12,
+      "y": 7,
+      "props": {
+        "name": "왕도 아르덴",
+        "kind": "capital",
+        "owner": 1,
+        "population": 120,
+        "loyalty": 70,
+        "garrison": 6,
+        "food": 60
+      }
+    },
+    {
+      "type": "fief",
+      "x": 20,
+      "y": 7,
+      "props": {
+        "name": "하젤 마을",
+        "kind": "village",
+        "owner": 2,
+        "population": 70,
+        "loyalty": 55,
+        "garrison": 2,
+        "food": 40
+      }
+    },
+    {
+      "type": "fief",
+      "x": 4,
+      "y": 7,
+      "props": {
+        "name": "오크 마을",
+        "kind": "village",
+        "owner": 3,
+        "population": 60,
+        "loyalty": 50,
+        "garrison": 2,
+        "food": 45
+      }
+    },
+    {
+      "type": "fief",
+      "x": 12,
+      "y": 12,
+      "props": {
+        "name": "남녘 마을",
+        "kind": "village",
+        "owner": 1,
+        "population": 65,
+        "loyalty": 45,
+        "garrison": 2,
+        "food": 35
+      }
+    },
+    {
+      "type": "fief",
+      "x": 12,
+      "y": 2,
+      "props": {
+        "name": "서리골",
+        "kind": "village",
+        "owner": 0,
+        "population": 40,
+        "loyalty": 30,
+        "garrison": 0,
+        "food": 20
+      }
+    },
+    {
+      "type": "person",
+      "x": 12,
+      "y": 3,
+      "props": {
+        "name": "아린",
+        "house": 4,
+        "job": "농부",
+        "skill": 1,
+        "gold": 10
+      }
+    },
+    {
+      "type": "person",
+      "x": 12,
+      "y": 9,
+      "props": {
+        "name": "에드릭",
+        "house": 1,
+        "job": "기사",
+        "title": "기사",
+        "skill": 8
+      }
+    },
+    {
+      "type": "person",
+      "x": 13,
+      "y": 8,
+      "props": {
+        "name": "로웨나",
+        "house": 1,
+        "job": "학자",
+        "title": "평민",
+        "skill": 6
+      }
+    },
+    {
+      "type": "person",
+      "x": 19,
+      "y": 9,
+      "props": {
+        "name": "가렌",
+        "house": 2,
+        "job": "기사",
+        "title": "기사",
+        "skill": 6
+      }
+    },
+    {
+      "type": "person",
+      "x": 21,
+      "y": 8,
+      "props": {
+        "name": "미라",
+        "house": 2,
+        "job": "상인",
+        "title": "평민",
+        "skill": 4
+      }
+    },
+    {
+      "type": "person",
+      "x": 5,
+      "y": 9,
+      "props": {
+        "name": "토빈",
+        "house": 3,
+        "job": "기사",
+        "title": "기사",
+        "skill": 5
+      }
+    },
+    {
+      "type": "person",
+      "x": 3,
+      "y": 8,
+      "props": {
+        "name": "엘라",
+        "house": 3,
+        "job": "농부",
+        "title": "평민",
+        "skill": 3
+      }
+    },
+    {
+      "type": "person",
+      "x": 11,
+      "y": 13,
+      "props": {
+        "name": "브람",
+        "house": 0,
+        "job": "농부",
+        "title": "평민",
+        "skill": 2
+      }
+    },
+    {
+      "type": "person",
+      "x": 13,
+      "y": 13,
+      "props": {
+        "name": "세라",
+        "house": 0,
+        "job": "상인",
+        "title": "평민",
+        "skill": 3
+      }
+    },
+    {
+      "type": "person",
+      "x": 11,
+      "y": 3,
+      "props": {
+        "name": "오린",
+        "house": 0,
+        "job": "농부",
+        "title": "평민",
+        "skill": 2
+      }
+    },
+    {
+      "type": "person",
+      "x": 5,
+      "y": 8,
+      "props": {
+        "name": "니나",
+        "house": 0,
+        "job": "농부",
+        "title": "평민",
+        "skill": 2
+      }
+    },
+    {
+      "type": "person",
+      "x": 19,
+      "y": 8,
+      "props": {
+        "name": "카이",
+        "house": 0,
+        "job": "상인",
+        "title": "평민",
+        "skill": 4
+      }
+    },
+    {
+      "type": "person",
+      "x": 12,
+      "y": 10,
+      "props": {
+        "name": "유나",
+        "house": 0,
+        "job": "학자",
+        "title": "평민",
+        "skill": 4
+      }
+    }
+  ]
+}

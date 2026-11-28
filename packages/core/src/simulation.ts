@@ -79,6 +79,7 @@ export interface SaveData {
   messages: Message[];
   commandLog: LoggedCommand[];
   pending: Command[];
+  avatar?: number | null;
 }
 
 export interface ActionInfo {
@@ -88,6 +89,7 @@ export interface ActionInfo {
   forType?: string;
   params: CAction['params'];
   available: boolean;
+  avatarOnly?: boolean;
 }
 
 /** 규칙 실행 중 발생한 오류. 어느 규칙·몇 틱인지 포함. */
@@ -140,6 +142,23 @@ export function compileScenario(input: unknown, pack: CompiledRulepack): LoadedS
       else if (!sameKind(def, v)) diags.push({ path: `${path}.props.${k}`, message: '값의 종류가 기본값과 다릅니다' });
     }
   });
+  const { tiles, legend, width, height } = sc.map;
+  if (tiles) {
+    if (tiles.length !== height) diags.push({ path: 'scenario.map.tiles', message: `행이 ${height}개여야 하는데 ${tiles.length}개입니다` });
+    tiles.forEach((row, y) => {
+      if ([...row].length !== width) diags.push({ path: `scenario.map.tiles[${y}]`, message: `길이가 ${width}여야 합니다` });
+      for (const ch of new Set(row)) {
+        if (!(ch in legend)) diags.push({ path: `scenario.map.tiles[${y}]`, message: `legend에 '${ch}'가 없습니다` });
+      }
+    });
+  }
+  if (sc.avatar !== undefined) {
+    const e = sc.entities[sc.avatar];
+    if (!pack.avatarType) diags.push({ path: 'scenario.avatar', message: '룰팩에 avatarType이 없습니다' });
+    else if (!e || e.type !== pack.avatarType) {
+      diags.push({ path: 'scenario.avatar', message: `entities[${sc.avatar}]는 '${pack.avatarType}' 타입이어야 합니다` });
+    }
+  }
   const checker = checkerFor(pack);
   const extra = compileGoals(checker, sc.goals, 'scenario.goals');
   diags.push(...checker.diags);
@@ -252,12 +271,18 @@ export class Simulation implements CallHost {
   private eventQueue: { name: string; value: Value }[] = [];
   private readonly worldRef: RecordRef;
   private readonly timeRef: RecordRef;
+  /** [y][x] 타일 이름. 맵에 타일이 없으면 빈 배열 */
+  readonly tiles: string[][];
+  /** 아바타 모드에서 플레이어가 조종하는 엔티티 id */
+  private _avatarId: number | null = null;
 
   private constructor(pack: CompiledRulepack, loaded: LoadedScenario) {
     this.pack = pack;
     this.scenario = loaded.scenario;
     this.goals = loaded.goals;
     this.rng = Rng.fromSeed(loaded.scenario.seed);
+    const { tiles, legend } = loaded.scenario.map;
+    this.tiles = (tiles ?? []).map((row) => [...row].map((ch) => legend[ch]!));
     this.worldRef = new RecordRef(
       'world',
       (p, pos) => {
@@ -314,6 +339,7 @@ export class Simulation implements CallHost {
     sim._messages.push(...copy.messages);
     sim._commandLog.push(...copy.commandLog);
     sim.pending = copy.pending;
+    sim._avatarId = copy.avatar ?? null;
     return sim;
   }
 
@@ -333,7 +359,10 @@ export class Simulation implements CallHost {
     for (const [k, def] of Object.entries(this.pack.globals)) {
       this.globals[k] = this.scenario.globals[k] ?? this.initialValue(def);
     }
-    for (const e of this.scenario.entities) this.spawn(e.type, e.x, e.y, e.props);
+    this.scenario.entities.forEach((e, i) => {
+      const ent = this.spawn(e.type, e.x, e.y, e.props);
+      if (i === this.scenario.avatar) this._avatarId = ent.id;
+    });
     this.message('system', `시나리오 '${this.scenario.name}' 시작 (룰팩 ${this.pack.name} v${this.pack.version})`);
   }
 
@@ -373,6 +402,15 @@ export class Simulation implements CallHost {
     return Math.floor(this._tick / this.pack.time.ticksPerDay) + 1;
   }
 
+  /** 플레이어 아바타 (없거나 삭제됐으면 null) */
+  get avatar(): Entity | null {
+    return this._avatarId !== null ? (this.entityMap.get(this._avatarId) ?? null) : null;
+  }
+
+  tileAt(x: number, y: number): string | null {
+    return this.tiles[y]?.[x] ?? null;
+  }
+
   getGlobal(name: string): Prim {
     if (!(name in this.globals)) throw new Error(`전역 값 '${name}'이(가) 없습니다`);
     return this.globals[name]!;
@@ -403,6 +441,7 @@ export class Simulation implements CallHost {
     if (!a) throw new Error(`알 수 없는 명령 '${cmd.action}'`);
     if (a.forType && cmd.target === undefined) throw new Error(`명령 '${a.id}'에는 대상(target)이 필요합니다`);
     if (!a.forType && cmd.target !== undefined) throw new Error(`명령 '${a.id}'은(는) 대상을 받지 않습니다`);
+    if (a.avatarOnly && cmd.target !== this._avatarId) throw new Error(`명령 '${a.id}'은(는) 플레이어 자신에게만 쓸 수 있습니다`);
     const params: Record<string, Prim> = {};
     for (const [k, def] of Object.entries(a.params)) {
       const v = cmd.params?.[k] ?? def.default;
@@ -428,6 +467,7 @@ export class Simulation implements CallHost {
     const out: ActionInfo[] = [];
     for (const a of this.pack.actions.values()) {
       if (target === undefined ? a.forType : a.forType !== ent?.type) continue;
+      if (a.avatarOnly && (target === undefined || target !== this._avatarId)) continue;
       let available = true;
       if (a.test) {
         const saved = this.rng;
@@ -448,6 +488,7 @@ export class Simulation implements CallHost {
         available,
         ...(a.description ? { description: a.description } : {}),
         ...(a.forType ? { forType: a.forType } : {}),
+        ...(a.avatarOnly ? { avatarOnly: true } : {}),
       });
     }
     return out;
@@ -576,7 +617,12 @@ export class Simulation implements CallHost {
   }
 
   private baseScope(): Scope {
-    return new Scope().define('world', this.worldRef).define('time', this.timeRef);
+    const s = new Scope().define('world', this.worldRef).define('time', this.timeRef);
+    if (this.pack.avatarType) {
+      const a = this.avatar;
+      s.define('player', a ? this.ref(a) : null);
+    }
+    return s;
   }
 
   private ref(e: Entity): EntityRef {
@@ -654,6 +700,8 @@ export class Simulation implements CallHost {
         return Math.abs(num(0) - num(2)) + Math.abs(num(1) - num(3));
       case 'text':
         return textOf(ev(0));
+      case 'josa':
+        return withJosa(textOf(ev(0)), str(1));
       case 'random':
         return this.rng.next();
       case 'random_int':
@@ -666,6 +714,8 @@ export class Simulation implements CallHost {
         const e = this.entityMap.get(num(0));
         return e ? this.ref(e) : null;
       }
+      case 'tile':
+        return this.tileAt(Math.round(num(0)), Math.round(num(1)));
       case 'exists':
         return this.entityMap.has(num(0));
       case 'count':
@@ -683,6 +733,22 @@ export class Simulation implements CallHost {
       case 'first': {
         const e = matching(1)[0];
         return e ? this.ref(e) : null;
+      }
+      case 'best': {
+        let best: Entity | undefined;
+        let bestV = -Infinity;
+        for (const e of matching(2)) {
+          const v = valueOf(e, 1);
+          if (v > bestV) {
+            best = e;
+            bestV = v;
+          }
+        }
+        return best ? this.ref(best) : null;
+      }
+      case 'random_entity': {
+        const list = matching(1);
+        return list.length ? this.ref(list[Math.floor(this.rng.next() * list.length)]!) : null;
       }
       case 'nearest': {
         const x = num(1);
@@ -752,6 +818,7 @@ export class Simulation implements CallHost {
       messages: this._messages,
       commandLog: this._commandLog,
       pending: this.pending,
+      avatar: this._avatarId,
     });
   }
 
@@ -765,6 +832,17 @@ export class Simulation implements CallHost {
     }
     return h.toString(16).padStart(8, '0');
   }
+}
+
+/** 한국어 조사: 마지막 글자의 받침으로 "이/가" 중 하나를 고른다. 으로/로는 ㄹ받침도 '로'. */
+export function withJosa(word: string, pair: string): string {
+  const [withBatchim, without] = pair.split('/');
+  if (withBatchim === undefined || without === undefined) return word + pair;
+  const last = word.charCodeAt(word.length - 1);
+  if (last < 0xac00 || last > 0xd7a3) return `${word}${withBatchim}(${without})`;
+  const jong = (last - 0xac00) % 28;
+  const batchim = pair === '으로/로' ? jong !== 0 && jong !== 8 : jong !== 0;
+  return word + (batchim ? withBatchim : without);
 }
 
 function isCompiled(x: unknown): x is CompiledRulepack {

@@ -25,7 +25,7 @@
     "lost": { "default": 0, "int": true, "label": "누적 이탈 손님" },
     "served_today": { "default": 0, "int": true, "label": "오늘 판매" },
     "lost_today": { "default": 0, "int": true, "label": "오늘 이탈" },
-    "door_x": { "default": 1, "int": true, "label": "입구 X" },
+    "door_x": { "default": 6, "int": true, "label": "입구 X" },
     "door_y": { "default": 7, "int": true, "label": "입구 Y" },
     "counter_x": { "default": 6, "int": true, "label": "카운터 X" },
     "counter_y": { "default": 2, "int": true, "label": "카운터 Y" }
@@ -35,6 +35,7 @@
     "customer": {
       "label": "손님",
       "sprite": "customer",
+      "spriteBy": { "prop": "order", "map": { "latte": "customer_b" } },
       "props": {
         "state": { "default": "entering", "label": "상태" },
         "order": { "choice": ["coffee", "coffee", "latte"], "label": "주문" },
@@ -49,7 +50,7 @@
         "skill": { "default": 2, "min": 1, "max": 5, "int": true, "label": "숙련도" },
         "fatigue": { "default": 0, "min": 0, "max": 100, "label": "피로도" },
         "busy": { "default": 0, "min": 0, "int": true, "label": "남은 작업 시간" },
-        "serving": { "default": 0, "int": true, "label": "응대 중인 손님 id" },
+        "serving": { "default": 0, "int": true, "label": "응대 중인 손님" },
         "resting": { "default": 0, "min": 0, "int": true, "label": "남은 휴식 시간" }
       }
     }
@@ -68,8 +69,9 @@
       "for": "customer",
       "if": "self.state == \"entering\"",
       "do": [
-        "move_toward(self, world.counter_x, world.counter_y + 1)",
-        { "if": "self.x == world.counter_x and self.y == world.counter_y + 1", "do": ["self.state = \"queue\""] }
+        "let spot = world.counter_x - 1 + self.id % 3",
+        "move_toward(self, spot, world.counter_y + 1)",
+        { "if": "self.x == spot and self.y == world.counter_y + 1", "do": ["self.state = \"queue\""] }
       ]
     },
     {
@@ -236,6 +238,12 @@
       "do": ["world.money -= world.train_cost", "self.skill += 1"]
     }
   ],
+
+  "ui": {
+    "hud": ["money", "beans", "milk", "reputation", "served_today", "lost_today"],
+    "ticksPerSecond": 10,
+    "clock": { "start": 540, "minutesPerTick": 1 }
+  },
 
   "goals": [
     { "id": "rich", "label": "자금 1,000 달성", "result": "win", "if": "world.money >= 1000" },

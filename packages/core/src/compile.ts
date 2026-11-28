@@ -34,6 +34,7 @@ export interface NormProp {
   min?: number;
   max?: number;
   int?: boolean;
+  hidden?: boolean;
   random?: [number, number];
   choice?: Prim[];
 }
@@ -57,6 +58,7 @@ export interface CRule {
 export interface CAction {
   id: string;
   label: string;
+  avatarOnly?: boolean;
   description?: string;
   forType?: string;
   params: Record<string, ParamDef>;
@@ -74,6 +76,7 @@ export interface CGoal {
 export interface CEntityType {
   label: string;
   sprite?: string;
+  spriteBy?: { prop: string; map: Record<string, string> };
   props: Record<string, NormProp>;
 }
 
@@ -89,12 +92,14 @@ export interface CompiledRulepack {
   readonly eventRules: Map<string, CRule[]>;
   readonly actions: Map<string, CAction>;
   readonly goals: CGoal[];
+  readonly avatarType?: string;
+  readonly ui: Rulepack['ui'];
 }
 
 /** 모든 엔티티가 기본으로 가진 속성. id, type은 읽기 전용. */
 export const BUILTIN_ENTITY_PROPS = ['id', 'type', 'x', 'y'] as const;
 export const TIME_PROPS = ['tick', 'day', 'tick_of_day', 'ticks_per_day'] as const;
-const ROOT_NAMES = new Set(['world', 'time', 'self', 'params', 'event', 'it']);
+const ROOT_NAMES = new Set(['world', 'time', 'self', 'params', 'event', 'it', 'player']);
 
 export function zodToDiagnostics(err: ZodError, prefix = ''): Diagnostic[] {
   return err.issues.map((i) => ({
@@ -110,6 +115,7 @@ function normProp(def: PropDef): NormProp {
   if (def.min !== undefined) out.min = def.min;
   if (def.max !== undefined) out.max = def.max;
   if (def.int !== undefined) out.int = def.int;
+  if (def.hidden) out.hidden = true;
   if (def.random !== undefined) out.random = def.random;
   if (def.choice !== undefined) out.choice = def.choice;
   return out;
@@ -128,6 +134,7 @@ type VarInfo =
 interface Checker {
   globals: Record<string, NormProp>;
   types: Record<string, CEntityType>;
+  avatarType?: string;
   diags: Diagnostic[];
 }
 
@@ -308,11 +315,14 @@ function compileBlock(c: Checker, list: StmtSrc[], vars: Vars, path: string): CS
   return out;
 }
 
-function baseVars(): Vars {
-  return new Map<string, VarInfo>([
+function baseVars(c: Checker): Vars {
+  const v = new Map<string, VarInfo>([
     ['world', { kind: 'world' }],
     ['time', { kind: 'time' }],
   ]);
+  // 아바타 룰팩이면 player는 어디서나 쓸 수 있다 (아바타가 없는 시나리오에서는 null)
+  if (c.avatarType) v.set('player', { kind: 'entity', type: c.avatarType });
+  return v;
 }
 
 function checkDuplicates(c: Checker, items: { id: string }[], what: string): void {
@@ -326,7 +336,7 @@ function checkDuplicates(c: Checker, items: { id: string }[], what: string): voi
 export function compileGoals(c: Checker, goals: Goal[], prefix: string): CGoal[] {
   const out: CGoal[] = [];
   for (const g of goals) {
-    const test = compileExpr(c, g.if, baseVars(), `${prefix}[${g.id}].if`);
+    const test = compileExpr(c, g.if, baseVars(c), `${prefix}[${g.id}].if`);
     if (test) out.push({ id: g.id, label: g.label, result: g.result, test });
   }
   return out;
@@ -334,7 +344,12 @@ export function compileGoals(c: Checker, goals: Goal[], prefix: string): CGoal[]
 
 /** 시나리오 목표 컴파일에 쓰는 검사기 */
 export function checkerFor(pack: CompiledRulepack): Checker {
-  return { globals: pack.globals, types: pack.types, diags: [] };
+  return {
+    globals: pack.globals,
+    types: pack.types,
+    diags: [],
+    ...(pack.avatarType ? { avatarType: pack.avatarType } : {}),
+  };
 }
 
 /**
@@ -355,10 +370,26 @@ export function compileRulepack(input: unknown): CompiledRulepack {
       if ((BUILTIN_ENTITY_PROPS as readonly string[]).includes(pk)) continue;
       props[pk] = normProp(pd);
     }
-    types[k] = { label: t.label ?? k, ...(t.sprite ? { sprite: t.sprite } : {}), props };
+    types[k] = {
+      label: t.label ?? k,
+      ...(t.sprite ? { sprite: t.sprite } : {}),
+      ...(t.spriteBy ? { spriteBy: t.spriteBy } : {}),
+      props,
+    };
   }
 
-  const c: Checker = { globals, types, diags: [] };
+  const c: Checker = { globals, types, diags: [], ...(rp.avatarType ? { avatarType: rp.avatarType } : {}) };
+  if (rp.avatarType && !(rp.avatarType in types)) {
+    fail(c, 'avatarType', `엔티티 타입 '${rp.avatarType}'이(가) 정의되지 않았습니다`);
+  }
+  for (const k of rp.ui.hud) if (!(k in globals)) fail(c, 'ui.hud', `전역 값 '${k}'이(가) 없습니다`);
+  if (rp.ui.moveAction) {
+    const a = rp.actions.find((x) => x.id === rp.ui.moveAction);
+    if (!a) fail(c, 'ui.moveAction', `명령 '${rp.ui.moveAction}'이(가) 없습니다`);
+    else if (a.for !== rp.avatarType || !a.params.dx || !a.params.dy) {
+      fail(c, 'ui.moveAction', '이동 명령은 avatarType 대상이고 매개변수 dx, dy가 있어야 합니다');
+    }
+  }
   for (const [k, t] of Object.entries(rp.entityTypes)) {
     for (const pk of Object.keys(t.props)) {
       if (pk === 'id' || pk === 'type') fail(c, `entityTypes.${k}.props.${pk}`, `'${pk}'은(는) 예약된 속성입니다`);
@@ -372,7 +403,7 @@ export function compileRulepack(input: unknown): CompiledRulepack {
   const eventRules = new Map<string, CRule[]>();
   for (const r of rp.rules) {
     const path = `rules[${r.id}]`;
-    const vars = baseVars();
+    const vars = baseVars(c);
     if (r.for) {
       if (!(r.for in types)) fail(c, `${path}.for`, `엔티티 타입 '${r.for}'이(가) 정의되지 않았습니다`);
       vars.set('self', { kind: 'entity', type: r.for });
@@ -400,14 +431,18 @@ export function compileRulepack(input: unknown): CompiledRulepack {
   const actions = new Map<string, CAction>();
   for (const a of rp.actions) {
     const path = `actions[${a.id}]`;
-    const vars = baseVars();
+    const vars = baseVars(c);
     vars.set('params', { kind: 'params', params: a.params });
     if (a.for) {
       if (!(a.for in types)) fail(c, `${path}.for`, `엔티티 타입 '${a.for}'이(가) 정의되지 않았습니다`);
       vars.set('self', { kind: 'entity', type: a.for });
     }
+    if (a.avatarOnly && (!rp.avatarType || a.for !== rp.avatarType)) {
+      fail(c, `${path}.avatarOnly`, 'avatarOnly 명령은 for가 avatarType이어야 합니다');
+    }
     const test = a.if !== undefined ? compileExpr(c, a.if, vars, `${path}.if`) : undefined;
     actions.set(a.id, {
+      ...(a.avatarOnly ? { avatarOnly: true } : {}),
       id: a.id,
       label: a.label,
       params: a.params,
@@ -433,5 +468,7 @@ export function compileRulepack(input: unknown): CompiledRulepack {
     eventRules,
     actions,
     goals,
+    ui: rp.ui,
+    ...(rp.avatarType ? { avatarType: rp.avatarType } : {}),
   };
 }

@@ -1,0 +1,752 @@
+{
+  "format": "playforge-rulepack",
+  "id": "kingdom",
+  "name": "국가 운영",
+  "version": "0.1.0",
+  "description": "평민으로 태어나 기사, 영주를 거쳐 왕좌에 오른다. 가문의 명성을 쌓고, 영지를 얻고, 민심을 지켜라.",
+  "time": {
+    "tickLabel": "1시간",
+    "ticksPerDay": 24
+  },
+  "avatarType": "person",
+  "globals": {
+    "treasury": {
+      "default": 500,
+      "label": "왕실 금고"
+    },
+    "tax_rate": {
+      "default": 0.2,
+      "min": 0.05,
+      "max": 0.5,
+      "label": "왕국 세율"
+    },
+    "stability": {
+      "default": 70,
+      "min": 0,
+      "max": 100,
+      "label": "왕국 안정도"
+    },
+    "king_house": {
+      "default": 1,
+      "int": true,
+      "label": "왕가"
+    },
+    "capital_x": {
+      "default": 12,
+      "int": true,
+      "label": "왕도 X"
+    },
+    "capital_y": {
+      "default": 7,
+      "int": true,
+      "label": "왕도 Y"
+    },
+    "knight_skill": {
+      "default": 5,
+      "int": true,
+      "label": "기사 서임 필요 숙련도"
+    },
+    "knight_fee": {
+      "default": 60,
+      "label": "기사 서임 비용"
+    },
+    "claim_cost": {
+      "default": 100,
+      "label": "영지 접수 비용"
+    },
+    "claim_prestige": {
+      "default": 30,
+      "label": "영지 접수에 필요한 가문 명성"
+    },
+    "throne_prestige": {
+      "default": 120,
+      "label": "왕위 주장에 필요한 가문 명성"
+    },
+    "fiefs_for_throne": {
+      "default": 3,
+      "int": true,
+      "label": "왕위 주장에 필요한 영지 수"
+    },
+    "annex_days": {
+      "default": 30,
+      "int": true,
+      "label": "주인 없는 영지를 경쟁 가문이 노리기까지 (일)"
+    }
+  },
+  "entityTypes": {
+    "house": {
+      "label": "가문",
+      "props": {
+        "name": {
+          "default": "이름 없는 가문",
+          "label": "이름"
+        },
+        "prestige": {
+          "default": 10,
+          "min": 0,
+          "label": "명성"
+        },
+        "gold": {
+          "default": 50,
+          "min": 0,
+          "label": "가문 금고"
+        }
+      }
+    },
+    "fief": {
+      "label": "영지",
+      "sprite": "village",
+      "spriteBy": {
+        "prop": "kind",
+        "map": {
+          "capital": "castle"
+        }
+      },
+      "props": {
+        "name": {
+          "default": "이름 없는 마을",
+          "label": "이름"
+        },
+        "kind": {
+          "default": "village",
+          "label": "종류"
+        },
+        "owner": {
+          "default": 0,
+          "int": true,
+          "label": "영주 가문"
+        },
+        "population": {
+          "default": 60,
+          "min": 0,
+          "int": true,
+          "label": "인구"
+        },
+        "food": {
+          "default": 50,
+          "min": 0,
+          "label": "식량"
+        },
+        "loyalty": {
+          "default": 60,
+          "min": 0,
+          "max": 100,
+          "label": "민심"
+        },
+        "levy": {
+          "default": 0.1,
+          "min": 0,
+          "max": 0.4,
+          "label": "영지세"
+        },
+        "garrison": {
+          "default": 2,
+          "min": 0,
+          "int": true,
+          "label": "수비대"
+        },
+        "free_days": {
+          "default": 0,
+          "int": true,
+          "label": "주인 없이 지난 날"
+        }
+      }
+    },
+    "person": {
+      "label": "인물",
+      "sprite": "peasant",
+      "spriteBy": {
+        "prop": "look",
+        "map": {
+          "농부": "peasant",
+          "상인": "merchant",
+          "기사": "knight",
+          "학자": "scholar",
+          "lord": "lord",
+          "king": "king",
+          "hero": "hero"
+        }
+      },
+      "props": {
+        "name": {
+          "choice": [
+            "도윤",
+            "서아",
+            "하준",
+            "지유",
+            "시우",
+            "하린",
+            "예준",
+            "수아",
+            "은호",
+            "채원",
+            "로운",
+            "다온",
+            "이안",
+            "나래"
+          ],
+          "label": "이름"
+        },
+        "house": {
+          "default": 0,
+          "int": true,
+          "label": "가문"
+        },
+        "job": {
+          "choice": [
+            "농부",
+            "농부",
+            "농부",
+            "상인",
+            "학자",
+            "기사"
+          ],
+          "label": "직업"
+        },
+        "title": {
+          "default": "평민",
+          "label": "신분"
+        },
+        "look": {
+          "default": "농부",
+          "label": "모습",
+          "hidden": true
+        },
+        "skill": {
+          "random": [
+            1,
+            6
+          ],
+          "int": true,
+          "min": 1,
+          "max": 10,
+          "label": "숙련도"
+        },
+        "gold": {
+          "random": [
+            5,
+            40
+          ],
+          "min": 0,
+          "label": "소지금"
+        },
+        "fame": {
+          "default": 0,
+          "min": 0,
+          "label": "개인 명성"
+        },
+        "stamina": {
+          "default": 100,
+          "min": 0,
+          "max": 100,
+          "label": "체력"
+        },
+        "busy": {
+          "default": 0,
+          "min": 0,
+          "int": true,
+          "label": "남은 활동 시간",
+          "hidden": true
+        },
+        "resting": {
+          "default": false,
+          "label": "휴식 중",
+          "hidden": true
+        },
+        "tx": {
+          "default": 0,
+          "int": true,
+          "label": "목적지 X",
+          "hidden": true
+        },
+        "ty": {
+          "default": 0,
+          "int": true,
+          "label": "목적지 Y",
+          "hidden": true
+        }
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "appearance",
+      "label": "모습 갱신",
+      "for": "person",
+      "do": [
+        "self.look = self.title == \"국왕\" ? \"king\" : (self.title == \"영주\" ? \"lord\" : (player != null and self.id == player.id ? \"hero\" : self.job))"
+      ]
+    },
+    {
+      "id": "activity",
+      "label": "활동 시간 경과",
+      "for": "person",
+      "if": "self.busy > 0",
+      "do": [
+        "self.busy -= 1",
+        {
+          "if": "self.resting",
+          "do": [
+            "self.stamina += 6"
+          ]
+        },
+        {
+          "if": "self.busy == 0",
+          "do": [
+            "self.resting = false"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "npc_wander",
+      "label": "주민 이동",
+      "for": "person",
+      "if": "self.busy == 0 and (player == null or self.id != player.id)",
+      "do": [
+        {
+          "if": "(self.x == self.tx and self.y == self.ty) or (self.tx == 0 and self.ty == 0)",
+          "do": [
+            "let f = random_entity(\"fief\")",
+            "self.tx = f.x + random_int(-1, 1)",
+            "self.ty = f.y + random_int(1, 2)",
+            "self.busy = random_int(3, 10)"
+          ],
+          "else": [
+            "move_toward(self, self.tx, self.ty)"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "npc_daily",
+      "label": "주민의 하루",
+      "for": "person",
+      "every": 24,
+      "offset": 12,
+      "if": "player == null or self.id != player.id",
+      "do": [
+        "self.gold += self.job == \"상인\" ? 3 + self.skill : 1 + self.skill * 0.5",
+        "self.fame += self.job == \"학자\" ? 0.4 : 0.1",
+        {
+          "if": "chance(0.05)",
+          "do": [
+            "self.skill += 1"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "fief_daily",
+      "label": "영지의 하루",
+      "for": "fief",
+      "every": 24,
+      "offset": 23,
+      "do": [
+        "self.food += 2 + random_int(0, 3) - self.population * 0.03",
+        "self.loyalty += (0.3 - world.tax_rate - self.levy) * 10 + (self.food > 20 ? 0.5 : -2)",
+        {
+          "if": "self.food <= 0",
+          "do": [
+            "self.population -= 2",
+            "self.loyalty -= 3"
+          ]
+        },
+        {
+          "if": "self.food > 40 and chance(0.3)",
+          "do": [
+            "self.population += 1"
+          ]
+        },
+        {
+          "if": "self.owner == 0",
+          "do": [
+            "self.free_days += 1"
+          ]
+        },
+        "world.treasury += self.population * world.tax_rate * 0.2"
+      ]
+    },
+    {
+      "id": "house_daily",
+      "label": "가문의 하루",
+      "for": "house",
+      "every": 24,
+      "offset": 23,
+      "do": [
+        "self.prestige += sum(\"person\", it.fame * 0.01, it.house == self.id) + count(\"fief\", it.owner == self.id) * 0.5",
+        "self.gold += sum(\"fief\", it.population * it.levy * 0.3, it.owner == self.id)"
+      ]
+    },
+    {
+      "id": "rebellion",
+      "label": "반란",
+      "for": "fief",
+      "every": 24,
+      "offset": 23,
+      "if": "self.loyalty < 15 and self.owner != 0 and self.kind != \"capital\" and chance(0.3)",
+      "do": [
+        "self.owner = 0",
+        "self.loyalty = 40",
+        "self.free_days = 0",
+        "world.stability -= 8",
+        "log(self.name + \"에서 반란이 일어나 영주를 몰아냈습니다\")"
+      ]
+    },
+    {
+      "id": "stability_daily",
+      "label": "왕국 안정도",
+      "every": 24,
+      "offset": 23,
+      "do": [
+        "world.stability += avg(\"fief\", it.loyalty) >= 40 ? 0.5 : -1.5"
+      ]
+    },
+    {
+      "id": "royal_tax",
+      "label": "국왕의 세율 결정",
+      "every": 240,
+      "offset": 100,
+      "if": "player == null or player.title != \"국왕\"",
+      "do": [
+        "world.tax_rate = clamp(world.tax_rate + pick(-0.05, 0.05, 0.05), 0.1, 0.4)",
+        "log(\"국왕이 왕국 세율을 \" + round(world.tax_rate * 100) + \"%로 정했습니다\")"
+      ]
+    },
+    {
+      "id": "random_event",
+      "label": "사건",
+      "every": 24,
+      "offset": 6,
+      "if": "chance(0.2)",
+      "do": [
+        "let f = random_entity(\"fief\")",
+        {
+          "if": "chance(0.5)",
+          "do": [
+            "f.food += 25",
+            "log(\"풍년: \" + f.name + \"의 식량이 늘었습니다\")"
+          ],
+          "else": [
+            {
+              "if": "f.garrison >= 3",
+              "do": [
+                "log(f.name + \" 수비대가 도적을 물리쳤습니다\")"
+              ],
+              "else": [
+                "f.loyalty -= 12",
+                "f.food -= 10",
+                "log(\"도적 습격: \" + f.name + \"의 민심이 떨어졌습니다\")"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "rival_annex",
+      "label": "경쟁 가문의 영지 차지",
+      "every": 24,
+      "offset": 20,
+      "if": "any(\"fief\", it.owner == 0 and it.free_days >= world.annex_days)",
+      "do": [
+        "let f = first(\"fief\", it.owner == 0 and it.free_days >= world.annex_days)",
+        "let h = best(\"house\", it.prestige, player == null or it.id != player.house)",
+        "f.owner = h.id",
+        "f.loyalty = 45",
+        "f.free_days = 0",
+        "log(josa(h.name, \"이/가\") + \" \" + josa(f.name, \"을/를\") + \" 차지했습니다\")"
+      ]
+    }
+  ],
+  "actions": [
+    {
+      "id": "walk",
+      "label": "걷기",
+      "for": "person",
+      "avatarOnly": true,
+      "params": {
+        "dx": {
+          "type": "number",
+          "default": 0,
+          "min": -1,
+          "max": 1,
+          "int": true
+        },
+        "dy": {
+          "type": "number",
+          "default": 0,
+          "min": -1,
+          "max": 1,
+          "int": true
+        }
+      },
+      "do": [
+        "let nx = self.x + params.dx",
+        "let ny = self.y + params.dy",
+        {
+          "if": "tile(nx, ny) != null and tile(nx, ny) != \"water\" and tile(nx, ny) != \"tree\" and tile(nx, ny) != \"mountain\"",
+          "do": [
+            "move_toward(self, nx, ny)",
+            "self.busy = 0",
+            "self.resting = false"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "work",
+      "label": "일하기",
+      "for": "person",
+      "avatarOnly": true,
+      "description": "마을 근처에서 직업에 맞는 일을 한다 (체력 25, 4시간)",
+      "if": "self.busy == 0 and self.stamina >= 25 and any(\"fief\", distance(it.x, it.y, self.x, self.y) <= 2)",
+      "do": [
+        "let pay = self.job == \"상인\" ? 5 + self.skill * 3 : (self.job == \"기사\" ? 6 + self.skill * 3 : (self.job == \"학자\" ? 2 + self.skill : 3 + self.skill * 2))",
+        "self.gold += pay",
+        "self.stamina -= 25",
+        "self.busy = 4",
+        "self.fame += self.job == \"학자\" ? 1.5 : 0.3",
+        "log(self.job + \" 일로 \" + pay + \"골드를 벌었습니다\")"
+      ]
+    },
+    {
+      "id": "rest",
+      "label": "쉬기",
+      "for": "person",
+      "avatarOnly": true,
+      "description": "8시간 쉬며 체력을 회복한다",
+      "if": "self.busy == 0 and self.stamina < 100",
+      "do": [
+        "self.busy = 8",
+        "self.resting = true"
+      ]
+    },
+    {
+      "id": "train",
+      "label": "수련",
+      "for": "person",
+      "avatarOnly": true,
+      "description": "숙련도 x 10골드, 체력 30",
+      "if": "self.busy == 0 and self.stamina >= 30 and self.gold >= self.skill * 10 and self.skill < 10",
+      "do": [
+        "self.gold -= self.skill * 10",
+        "self.skill += 1",
+        "self.stamina -= 30",
+        "self.busy = 6",
+        "log(\"수련 끝에 숙련도 \" + self.skill + \" 달성\")"
+      ]
+    },
+    {
+      "id": "become_merchant",
+      "label": "상인이 되기",
+      "for": "person",
+      "avatarOnly": true,
+      "description": "30골드로 장사를 시작한다",
+      "if": "self.title == \"평민\" and self.job != \"상인\" and self.gold >= 30",
+      "do": [
+        "self.gold -= 30",
+        "self.job = \"상인\"",
+        "log(\"상인이 되었습니다\")"
+      ]
+    },
+    {
+      "id": "become_scholar",
+      "label": "학자가 되기",
+      "for": "person",
+      "avatarOnly": true,
+      "description": "숙련도 3 이상. 벌이는 적지만 명성이 빨리 오른다",
+      "if": "self.title == \"평민\" and self.job != \"학자\" and self.skill >= 3",
+      "do": [
+        "self.job = \"학자\"",
+        "log(\"학자가 되었습니다\")"
+      ]
+    },
+    {
+      "id": "knighthood",
+      "label": "기사 서임",
+      "for": "person",
+      "avatarOnly": true,
+      "description": "왕도에서, 숙련도와 서임 비용이 필요하다",
+      "if": "self.title == \"평민\" and self.skill >= world.knight_skill and self.gold >= world.knight_fee and distance(self.x, self.y, world.capital_x, world.capital_y) <= 2",
+      "do": [
+        "self.gold -= world.knight_fee",
+        "self.title = \"기사\"",
+        "self.job = \"기사\"",
+        "self.fame += 10",
+        "log(\"왕도에서 기사로 서임되었습니다!\")"
+      ]
+    },
+    {
+      "id": "donate",
+      "label": "가문에 헌납",
+      "for": "person",
+      "avatarOnly": true,
+      "description": "골드를 가문 금고에 넣는다. 4골드당 명성 1",
+      "params": {
+        "amount": {
+          "type": "number",
+          "default": 20,
+          "min": 1,
+          "max": 1000,
+          "int": true,
+          "label": "금액"
+        }
+      },
+      "if": "self.gold >= params.amount and self.house != 0",
+      "do": [
+        "let h = get(self.house)",
+        "self.gold -= params.amount",
+        "h.gold += params.amount",
+        "h.prestige += params.amount / 4",
+        "log(h.name + \"에 \" + params.amount + \"골드를 헌납했습니다\")"
+      ]
+    },
+    {
+      "id": "claim_throne",
+      "label": "왕위 주장",
+      "for": "person",
+      "avatarOnly": true,
+      "description": "영주로서 충분한 영지와 가문 명성을 갖추고 왕도에서",
+      "if": "self.title == \"영주\" and count(\"fief\", it.owner == self.house) >= world.fiefs_for_throne and get(self.house).prestige >= world.throne_prestige and distance(self.x, self.y, world.capital_x, world.capital_y) <= 2",
+      "do": [
+        "self.title = \"국왕\"",
+        "world.king_house = self.house",
+        "let cap = first(\"fief\", it.kind == \"capital\")",
+        "cap.owner = self.house",
+        "log(\"왕좌에 올랐습니다! \" + get(self.house).name + \"의 시대가 열립니다\")"
+      ]
+    },
+    {
+      "id": "claim_fief",
+      "label": "영지 접수",
+      "for": "fief",
+      "description": "기사 이상. 주인 없거나 민심이 30 미만인 영지 근처에서",
+      "if": "player != null and (player.title == \"기사\" or player.title == \"영주\") and distance(self.x, self.y, player.x, player.y) <= 2 and self.owner != player.house and self.kind != \"capital\" and (self.owner == 0 or self.loyalty < 30) and player.gold >= world.claim_cost and get(player.house).prestige >= world.claim_prestige",
+      "do": [
+        "player.gold -= world.claim_cost",
+        "self.owner = player.house",
+        "self.loyalty = 50",
+        "self.free_days = 0",
+        "player.title = \"영주\"",
+        "get(player.house).prestige += 10",
+        "log(self.name + \"의 영주가 되었습니다!\")"
+      ]
+    },
+    {
+      "id": "set_levy",
+      "label": "영지세 조정",
+      "for": "fief",
+      "params": {
+        "levy": {
+          "type": "number",
+          "default": 0.1,
+          "min": 0,
+          "max": 0.4,
+          "label": "세율"
+        }
+      },
+      "if": "player != null and self.owner == player.house",
+      "do": [
+        "self.levy = params.levy"
+      ]
+    },
+    {
+      "id": "festival",
+      "label": "축제 열기",
+      "for": "fief",
+      "description": "가문 금고 40: 민심 +15",
+      "if": "player != null and self.owner == player.house and get(player.house).gold >= 40",
+      "do": [
+        "get(player.house).gold -= 40",
+        "self.loyalty += 15",
+        "self.food -= 5",
+        "log(self.name + \"에서 축제를 열었습니다\")"
+      ]
+    },
+    {
+      "id": "granary",
+      "label": "곡창 짓기",
+      "for": "fief",
+      "description": "가문 금고 60: 식량 +40",
+      "if": "player != null and self.owner == player.house and get(player.house).gold >= 60",
+      "do": [
+        "get(player.house).gold -= 60",
+        "self.food += 40"
+      ]
+    },
+    {
+      "id": "recruit_guard",
+      "label": "수비대 모집",
+      "for": "fief",
+      "description": "가문 금고 30: 수비대 +2",
+      "if": "player != null and self.owner == player.house and get(player.house).gold >= 30",
+      "do": [
+        "get(player.house).gold -= 30",
+        "self.garrison += 2"
+      ]
+    },
+    {
+      "id": "recruit_vassal",
+      "label": "가신으로 포섭",
+      "for": "person",
+      "description": "영주 이상. 바로 옆의 인물을 가문에 들인다 (20 + 숙련도 x 5골드)",
+      "if": "player != null and (player.title == \"영주\" or player.title == \"국왕\") and self.id != player.id and self.house != player.house and distance(self.x, self.y, player.x, player.y) <= 1 and player.gold >= 20 + self.skill * 5",
+      "do": [
+        "player.gold -= 20 + self.skill * 5",
+        "self.house = player.house",
+        "log(josa(self.name, \"이/가\") + \" 가신이 되었습니다\")"
+      ]
+    },
+    {
+      "id": "set_tax",
+      "label": "왕국 세율 정하기",
+      "params": {
+        "rate": {
+          "type": "number",
+          "default": 0.2,
+          "min": 0.05,
+          "max": 0.5,
+          "label": "세율"
+        }
+      },
+      "if": "player != null and player.title == \"국왕\"",
+      "do": [
+        "world.tax_rate = params.rate"
+      ]
+    }
+  ],
+  "ui": {
+    "hud": [
+      "stability",
+      "tax_rate",
+      "treasury"
+    ],
+    "moveAction": "walk",
+    "ticksPerSecond": 6,
+    "clock": {
+      "start": 0,
+      "minutesPerTick": 60
+    }
+  },
+  "goals": [
+    {
+      "id": "crowned",
+      "label": "왕좌에 올랐다",
+      "result": "win",
+      "if": "player != null and player.title == \"국왕\""
+    },
+    {
+      "id": "collapse",
+      "label": "왕국이 무너졌다",
+      "result": "lose",
+      "if": "world.stability <= 0"
+    },
+    {
+      "id": "too_late",
+      "label": "300일 안에 왕이 되지 못했다",
+      "result": "lose",
+      "if": "time.day > 300"
+    }
+  ]
+}
