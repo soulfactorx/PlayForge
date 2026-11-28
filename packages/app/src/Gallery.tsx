@@ -1,8 +1,10 @@
 import { PALETTE, SPRITES, spriteDataUrl } from '@playforge/render';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { ResolutionPicker, loadResolution, saveResolution } from './settings';
 
 export function Gallery({ onExit }: { onExit: () => void }) {
-  const items = useMemo(() => Object.keys(SPRITES).map((k) => ({ key: k, url: spriteDataUrl(k, 4) })), []);
+  const [res, setRes] = useState(loadResolution);
+  const items = useMemo(() => Object.keys(SPRITES).map((k) => ({ key: k, url: spriteDataUrl(k, 96, res) })), [res]);
   return (
     <div className="menu">
       <header className="menu-head">
@@ -10,7 +12,14 @@ export function Gallery({ onExit }: { onExit: () => void }) {
           ← 처음으로
         </button>
         <h1>도트 에셋 갤러리</h1>
-        <p>16px 기본 스프라이트 {items.length}종. 룰팩의 sprite 이름으로 사용한다.</p>
+        <p>기본 스프라이트 {items.length}종. 룰팩의 sprite 이름으로 사용한다.</p>
+        <ResolutionPicker
+          value={res}
+          onChange={(n) => {
+            setRes(n);
+            saveResolution(n);
+          }}
+        />
       </header>
       <div className="palette">
         {PALETTE.slice(1).map((c) => (

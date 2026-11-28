@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import { PALETTE, RESOLUTIONS, SPRITES, buildSprite } from '../src/index.js';
+
+describe('스프라이트 해상도', () => {
+  it('모든 스프라이트가 모든 해상도에서 n x n 프레임을 만든다', () => {
+    for (const key of Object.keys(SPRITES)) {
+      for (const n of RESOLUTIONS) {
+        const frames = buildSprite(key, n);
+        expect(frames.length, key).toBeGreaterThan(0);
+        for (const f of frames) {
+          expect(f.length, `${key}@${n}`).toBe(n * n);
+          expect(f.every((c) => c < PALETTE.length), `${key}@${n} 팔레트 밖 색`).toBe(true);
+          expect(f.some((c) => c !== 0), `${key}@${n} 빈 그림`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('높은 해상도일수록 지형에 쓰인 픽셀 패턴이 더 세밀하다 (윤곽선 1px 유지)', () => {
+    // 나무: 윤곽선 픽셀 비율은 해상도가 높을수록 줄어든다 (선이 1px로 유지되므로)
+    const ratio = (n: number) => buildSprite('tree', n)[0]!.filter((c) => c === 1).length / (n * n);
+    expect(ratio(32)).toBeLessThan(ratio(16));
+    expect(ratio(48)).toBeLessThan(ratio(32));
+  });
+
+  it('사람: 16px 원본 형태를 유지한 채 확대·축소', () => {
+    const solid = (n: number) => buildSprite('knight', n)[0]!.filter((c) => c !== 0).length / (n * n);
+    const base = solid(16);
+    for (const n of [8, 32, 48]) expect(Math.abs(solid(n) - base)).toBeLessThan(0.08);
+  });
+
+  it('같은 입력이면 같은 그림 (결정적)', () => {
+    expect(buildSprite('grass', 32)[0]).toEqual(buildSprite('grass', 32)[0]);
+  });
+});

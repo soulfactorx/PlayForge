@@ -1,5 +1,5 @@
 import type { Entity, Simulation } from '@playforge/core';
-import { MISSING, PALETTE, SPRITES, TILE, type SpriteDef } from './sprites.js';
+import { MISSING, PALETTE, SPRITES, TILE, type Resolution, type SpriteDef } from './sprites.js';
 
 type Canvas = HTMLCanvasElement | OffscreenCanvas;
 
@@ -11,18 +11,19 @@ function makeCanvas(w: number, h: number): Canvas {
   return c;
 }
 
-/** 팔레트 인덱스 프레임을 캔버스로 굽는다 (스프라이트마다 한 번) */
+/** 팔레트 인덱스 프레임을 캔버스로 굽는다 (스프라이트·해상도마다 한 번) */
 class Atlas {
   private readonly cache = new Map<string, Canvas[]>();
 
-  frames(key: string): { canvases: Canvas[]; def: SpriteDef } {
+  frames(key: string, n: number): { canvases: Canvas[]; def: SpriteDef } {
     const def = SPRITES[key] ?? MISSING;
-    let canvases = this.cache.get(key);
+    const ck = `${key}@${n}`;
+    let canvases = this.cache.get(ck);
     if (!canvases) {
-      canvases = def.frames.map((f) => {
-        const c = makeCanvas(TILE, TILE);
+      canvases = def.build(n).map((f) => {
+        const c = makeCanvas(n, n);
         const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-        const img = ctx.createImageData(TILE, TILE);
+        const img = ctx.createImageData(n, n);
         for (let i = 0; i < f.length; i++) {
           const hex = PALETTE[f[i]!];
           if (!hex) continue;
@@ -34,7 +35,7 @@ class Atlas {
         ctx.putImageData(img, 0, 0);
         return c;
       });
-      this.cache.set(key, canvases);
+      this.cache.set(ck, canvases);
     }
     return { canvases, def };
   }
@@ -56,7 +57,7 @@ export interface Camera {
   /** 화면 중앙의 월드 좌표 (타일 단위) */
   x: number;
   y: number;
-  /** 정수 배율 */
+  /** 정수 배율 (도트 1개가 화면 몇 픽셀인지) */
   zoom: number;
 }
 
@@ -72,6 +73,8 @@ export interface Pick {
  */
 export class MapRenderer {
   readonly camera: Camera = { x: 0, y: 0, zoom: 3 };
+  /** 도트 해상도: 타일 한 칸이 몇 도트인지 */
+  private _res: Resolution = 16;
   selectedId: number | null = null;
   hoverTile: { x: number; y: number } | null = null;
 
@@ -100,6 +103,31 @@ export class MapRenderer {
     }
   }
 
+  get resolution(): Resolution {
+    return this._res;
+  }
+
+  /** 해상도를 바꿔도 화면의 타일 크기는 비슷하게 유지한다 */
+  setResolution(n: Resolution): void {
+    if (n === this._res) return;
+    const screenTile = this._res * this.camera.zoom;
+    this._res = n;
+    this.camera.zoom = Math.max(1, Math.round(screenTile / n));
+    this.groundSim = null;
+  }
+
+  /** 화면에서 타일 한 칸이 대략 px 픽셀이 되도록 */
+  setTileScreenSize(px: number): void {
+    this.camera.zoom = Math.max(1, Math.round(px / this._res));
+  }
+
+  zoomBy(dir: 1 | -1): void {
+    // 해상도가 높을수록 배율 한 단계가 크게 느껴지므로, 화면 타일 크기를 약 1.25배씩 바꾼다
+    const cur = this._res * this.camera.zoom;
+    const target = dir > 0 ? Math.max(cur + this._res, cur * 1.25) : Math.min(cur - this._res, cur / 1.25);
+    this.camera.zoom = Math.max(1, Math.min(Math.ceil(160 / this._res), Math.round(target / this._res)));
+  }
+
   centerOn(x: number, y: number): void {
     this.camera.x = x;
     this.camera.y = y;
@@ -109,12 +137,13 @@ export class MapRenderer {
     const { width, height } = sim.scenario.map;
     this.camera.x = width / 2;
     this.camera.y = height / 2;
-    const fit = Math.floor(Math.min(this.canvas.width / (width * TILE), this.canvas.height / (height * TILE)));
-    this.camera.zoom = Math.max(1, Math.min(6, fit));
+    const fit = Math.floor(Math.min(this.canvas.width / (width * this._res), this.canvas.height / (height * this._res)));
+    this.camera.zoom = Math.max(1, Math.min(Math.ceil(96 / this._res), fit));
   }
 
-  private get scale(): number {
-    return TILE * this.camera.zoom;
+  /** 화면에서 타일 한 칸의 픽셀 크기 */
+  get scale(): number {
+    return this._res * this.camera.zoom;
   }
 
   /** 월드 타일 좌표 → 화면 픽셀 */
@@ -143,14 +172,15 @@ export class MapRenderer {
 
   private bakeGround(sim: Simulation): void {
     const { width, height } = sim.scenario.map;
-    const c = makeCanvas(width * TILE, height * TILE);
+    const n = this._res;
+    const c = makeCanvas(width * n, height * n);
     const ctx = c.getContext('2d') as CanvasRenderingContext2D;
     for (let y = 0; y < height; y++) {
       for (let x = 0; x < width; x++) {
         const key = sim.tileAt(x, y);
         if (!key) continue;
-        const { canvases, def } = this.atlas.frames(key);
-        if (def.frames.length === 1) ctx.drawImage(canvases[0]!, x * TILE, y * TILE);
+        const { canvases } = this.atlas.frames(key, n);
+        if (canvases.length === 1) ctx.drawImage(canvases[0]! as CanvasImageSource, x * n, y * n);
       }
     }
     this.ground = c;
@@ -179,8 +209,8 @@ export class MapRenderer {
         for (let x = 0; x < width; x++) {
           const key = sim.tileAt(x, y);
           if (!key) continue;
-          const { canvases, def } = this.atlas.frames(key);
-          if (def.frames.length < 2) continue;
+          const { canvases, def } = this.atlas.frames(key, this._res);
+          if (canvases.length < 2) continue;
           const fi = Math.floor(now / def.frameMs) % canvases.length;
           ctx.drawImage(canvases[fi] as CanvasImageSource, ox + x * s, oy + y * s, s, s);
         }
@@ -198,7 +228,7 @@ export class MapRenderer {
     if (this.hoverTile) {
       const [hx, hy] = this.toScreen(this.hoverTile.x, this.hoverTile.y);
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-      ctx.lineWidth = Math.max(1, this.camera.zoom - 1);
+      ctx.lineWidth = Math.max(1, Math.round(s / 16) - 1);
       ctx.strokeRect(hx + 0.5, hy + 0.5, s - 1, s - 1);
     }
 
@@ -221,7 +251,7 @@ export class MapRenderer {
     const avatarId = sim.avatar?.id;
     for (const d of drawn) {
       const [sx, sy] = this.toScreen(d.x, d.y);
-      const { canvases, def } = this.atlas.frames(d.key);
+      const { canvases, def } = this.atlas.frames(d.key, this._res);
       if (def.shadow) {
         ctx.fillStyle = 'rgba(0,0,0,0.25)';
         ctx.beginPath();
@@ -229,7 +259,7 @@ export class MapRenderer {
         ctx.fill();
       }
       // 사람은 움직일 때만 걷기 프레임, 건물·타일형은 자체 애니메이션
-      const animated = def.frames.length > 1 && (!def.shadow || this.moving.has(d.e.id));
+      const animated = canvases.length > 1 && (!def.shadow || this.moving.has(d.e.id));
       const fi = animated ? Math.floor((now + d.e.id * 97) / def.frameMs) % canvases.length : 0;
       ctx.drawImage(canvases[fi] as CanvasImageSource, sx, sy, s, s);
 
@@ -239,7 +269,7 @@ export class MapRenderer {
   }
 
   private drawMarker(cx: number, cy: number, color: string, now: number): void {
-    const z = this.camera.zoom;
+    const z = Math.max(1, this.scale / 16);
     const bob = Math.round(Math.sin(now / 200) * z);
     const { ctx } = this;
     ctx.fillStyle = '#1b1a24';
@@ -259,7 +289,7 @@ export class MapRenderer {
   private drawBrackets(x: number, y: number, s: number): void {
     const { ctx } = this;
     const l = Math.max(4, s / 4);
-    const w = Math.max(2, this.camera.zoom);
+    const w = Math.max(2, Math.round(s / 16));
     ctx.fillStyle = '#f2d45c';
     for (const [cx, cy, dx, dy] of [
       [x, y, 1, 1],
@@ -273,13 +303,14 @@ export class MapRenderer {
   }
 }
 
-/** 갤러리·아이콘용: 스프라이트 첫 프레임을 데이터 URL로 */
-export function spriteDataUrl(key: string, scale = 3): string {
-  const atlas = new Atlas();
-  const src = atlas.frames(key).canvases[0]!;
+const sharedAtlas = new Atlas();
+
+/** 갤러리·아이콘용: 스프라이트 첫 프레임을 데이터 URL로 (size = 결과 이미지 한 변의 픽셀) */
+export function spriteDataUrl(key: string, size = 48, n: Resolution = TILE as Resolution): string {
+  const src = sharedAtlas.frames(key, n).canvases[0]!;
   const c = document.createElement('canvas');
-  c.width = TILE * scale;
-  c.height = TILE * scale;
+  c.width = size;
+  c.height = size;
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(src as CanvasImageSource, 0, 0, c.width, c.height);

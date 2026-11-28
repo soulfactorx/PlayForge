@@ -32,8 +32,9 @@ packages/core/   시뮬레이션 엔진 (장르 무관)
   src/schema.ts  룰팩·시나리오 형식 (zod)
   src/compile.ts 룰팩 검증 + 모든 식을 미리 파싱·정적 검사
   src/simulation.ts  틱 진행, 명령, 이벤트, 목표, 저장/불러오기/리플레이
-packages/render/ 도트 렌더러 (16px, 16색 팔레트, 코드로 생성한 스프라이트, 카메라·보간·선택)
-packages/app/    웹 플레이 화면 (React): HUD, 배속, 정보·명령 패널, 기록, 룰 편집기, 에셋 갤러리
+packages/render/ 도트 렌더러 (해상도 8/16/32/48px, 16색 팔레트, 코드로 생성한 스프라이트, 카메라·보간·선택)
+packages/app/    웹 플레이 화면 (React): HUD, 배속, 도트 해상도, 정보·명령 패널, 기록, 룰 편집기, 에셋 갤러리,
+                 모바일 가상 방향키·빠른 행동·확대 버튼, 터치 선택·드래그
 packs/cafe/      카페 운영 룰팩 + 시나리오 (관리자 모드)
 packs/kingdom/   국가 운영 룰팩 + 시나리오 (아바타 모드: 평민 → 기사 → 영주 → 국왕)
 tools/           헤드리스 실행기(sim.ts), 테스트용 자동 플레이어(bots.ts)

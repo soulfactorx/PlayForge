@@ -1,10 +1,11 @@
 import type { ActionInfo, Diagnostic, Prim, Simulation } from '@playforge/core';
-import { spriteDataUrl, spriteKeyOf } from '@playforge/render';
+import { spriteDataUrl, spriteKeyOf, type Resolution } from '@playforge/render';
 import { useMemo, useState } from 'react';
 import { entityName, fmt } from './format';
 
 interface Props {
   sim: Simulation;
+  res: Resolution;
   selected: number | null;
   onSelect: (id: number | null) => void;
   packSource: unknown;
@@ -42,21 +43,21 @@ export function SidePanel(props: Props) {
   );
 }
 
-function Icon({ sim, id }: { sim: Simulation; id: number }) {
+function Icon({ sim, id, res }: { sim: Simulation; id: number; res: Resolution }) {
   const e = sim.getEntity(id);
   const key = e ? spriteKeyOf(sim, e) : undefined;
-  const url = useMemo(() => (key ? spriteDataUrl(key, 3) : null), [key]);
+  const url = useMemo(() => (key ? spriteDataUrl(key, 96, res) : null), [key, res]);
   return url ? <img className="icon" src={url} alt="" /> : <span className="icon" />;
 }
 
-function EntityCard({ sim, id, title }: { sim: Simulation; id: number; title?: string }) {
+function EntityCard({ sim, id, res, title }: { sim: Simulation; id: number; res: Resolution; title?: string }) {
   const e = sim.getEntity(id);
   if (!e) return <p className="muted">사라진 대상입니다.</p>;
   const t = sim.pack.types[e.type];
   return (
     <div className="entity">
       <div className="entity-head">
-        <Icon sim={sim} id={id} />
+        <Icon sim={sim} id={id} res={res} />
         <div>
           {title && <small className="muted">{title}</small>}
           <strong>{entityName(sim, id)}</strong>
@@ -148,21 +149,21 @@ function ActionRow({
   );
 }
 
-function PlayTab({ sim, selected, notify }: Props) {
+function PlayTab({ sim, res, selected, notify }: Props) {
   const avatar = sim.avatar;
   return (
     <>
       {avatar && (
         <section>
           <h3>나</h3>
-          <EntityCard sim={sim} id={avatar.id} />
+          <EntityCard sim={sim} id={avatar.id} res={res} />
           <Actions sim={sim} target={avatar.id} notify={notify} />
         </section>
       )}
       {selected !== null && selected !== avatar?.id && (
         <section>
           <h3>선택한 대상</h3>
-          <EntityCard sim={sim} id={selected} />
+          <EntityCard sim={sim} id={selected} res={res} />
           <Actions sim={sim} target={selected} notify={notify} />
         </section>
       )}

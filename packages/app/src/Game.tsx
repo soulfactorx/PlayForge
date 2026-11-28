@@ -1,15 +1,20 @@
 import { CompileError, Simulation, SimulationError, type Diagnostic } from '@playforge/core';
-import { MapRenderer, TILE } from '@playforge/render';
+import { MapRenderer, type Resolution } from '@playforge/render';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { Controls } from './Controls';
 import { fmt, timeText } from './format';
 import type { PackEntry } from './packs';
+import { ResolutionPicker, loadResolution, saveResolution } from './settings';
 import { SidePanel } from './SidePanel';
 
 const SPEEDS = [0, 1, 2, 4, 8] as const;
-const KEY_DIRS: Record<string, [number, number]> = {
+type Dir = [number, number];
+const KEY_DIRS: Record<string, Dir> = {
   ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0],
   w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0],
 };
+/** 아바타 모드에서 화면 높이에 보일 타일 수 */
+const AVATAR_VIEW_TILES = 11;
 
 interface Props {
   rulepack: PackEntry['rulepack'];
@@ -25,6 +30,7 @@ export function Game({ rulepack, scenario, onExit }: Props) {
   const [packSource, setPackSource] = useState<unknown>(rulepack);
   const [sim, setSim] = useState(() => Simulation.create(rulepack, scenario));
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
+  const [res, setRes] = useState<Resolution>(loadResolution);
   const [selected, setSelected] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -33,9 +39,11 @@ export function Game({ rulepack, scenario, onExit }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const rendererRef = useRef<MapRenderer | null>(null);
-  const heldDir = useRef<[number, number] | null>(null);
+  const heldDir = useRef<Dir | null>(null);
   const speedRef = useRef(speed);
   speedRef.current = speed;
+  const resRef = useRef(res);
+  resRef.current = res;
 
   const avatarMode = sim.scenario.controlMode === 'avatar' && sim.avatar !== null;
 
@@ -44,18 +52,29 @@ export function Game({ rulepack, scenario, onExit }: Props) {
     window.setTimeout(() => setToast((t) => (t === msg ? null : t)), 2500);
   }, []);
 
+  /** 이동 시작/정지 (키보드·가상 방향키 공통) */
+  const setDir = useCallback((dir: Dir | null) => {
+    heldDir.current = dir;
+    if (dir && speedRef.current === 0) setSpeed(1);
+  }, []);
+
   /** 렌더러 생성, 크기 맞춤 */
   useEffect(() => {
     const canvas = canvasRef.current!;
     const r = new MapRenderer(canvas);
+    r.setResolution(resRef.current);
     rendererRef.current = r;
+    let first = true;
     const resize = () => {
       const dpr = window.devicePixelRatio || 1;
       const { clientWidth, clientHeight } = wrapRef.current!;
       canvas.width = Math.max(1, Math.floor(clientWidth * dpr));
       canvas.height = Math.max(1, Math.floor(clientHeight * dpr));
+      if (!first) return;
+      first = false;
       if (sim.scenario.controlMode === 'avatar' && sim.avatar) {
-        r.camera.zoom = Math.max(2, Math.min(8, Math.round(canvas.height / (TILE * 12))));
+        r.setTileScreenSize(canvas.height / AVATAR_VIEW_TILES);
+        r.centerOn(Number(sim.avatar.props.x) + 0.5, Number(sim.avatar.props.y) + 0.5);
       } else {
         r.fitMap(sim);
       }
@@ -65,6 +84,12 @@ export function Game({ rulepack, scenario, onExit }: Props) {
     ro.observe(wrapRef.current!);
     return () => ro.disconnect();
   }, [sim]);
+
+  /** 해상도 변경: 화면의 타일 크기는 유지 */
+  useEffect(() => {
+    rendererRef.current?.setResolution(res);
+    saveResolution(res);
+  }, [res]);
 
   /** 게임 루프: 배속에 맞춰 틱을 돌리고 매 프레임 그린다 */
   useEffect(() => {
@@ -130,13 +155,12 @@ export function Game({ rulepack, scenario, onExit }: Props) {
       const dir = KEY_DIRS[e.key];
       if (dir && sim.pack.ui.moveAction && sim.avatar) {
         e.preventDefault();
-        heldDir.current = dir;
-        if (speedRef.current === 0) setSpeed(1);
+        setDir(dir);
       }
     };
     const up = (e: KeyboardEvent) => {
       const dir = KEY_DIRS[e.key];
-      if (dir && heldDir.current === dir) heldDir.current = null;
+      if (dir && heldDir.current === dir) setDir(null);
     };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
@@ -144,42 +168,48 @@ export function Game({ rulepack, scenario, onExit }: Props) {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
     };
-  }, [sim]);
+  }, [sim, setDir]);
 
-  /** 마우스: 클릭 선택, 휠 확대, 드래그 이동 */
+  /** 포인터(마우스·터치): 탭/클릭 선택, 드래그 이동, 휠 확대 */
   useEffect(() => {
     const canvas = canvasRef.current!;
     const r = rendererRef.current!;
-    let drag: { x: number; y: number; cx: number; cy: number; moved: boolean } | null = null;
-    const pos = (e: MouseEvent) => {
+    let drag: { id: number; x: number; y: number; cx: number; cy: number; moved: boolean } | null = null;
+    const ratio = () => canvas.width / canvas.getBoundingClientRect().width;
+    const pos = (e: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
-      const dpr = canvas.width / rect.width;
-      return [(e.clientX - rect.left) * dpr, (e.clientY - rect.top) * dpr] as const;
+      return [(e.clientX - rect.left) * ratio(), (e.clientY - rect.top) * ratio()] as const;
     };
-    const onDown = (e: MouseEvent) => {
-      drag = { x: e.clientX, y: e.clientY, cx: r.camera.x, cy: r.camera.y, moved: false };
+    const onDown = (e: PointerEvent) => {
+      if (drag) return; // 두 번째 손가락은 무시
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, cx: r.camera.x, cy: r.camera.y, moved: false };
+      canvas.setPointerCapture(e.pointerId);
     };
-    const onMove = (e: MouseEvent) => {
-      const [px, py] = pos(e);
-      const [wx, wy] = r.toWorld(px, py);
-      r.hoverTile = { x: Math.floor(wx), y: Math.floor(wy) };
-      if (drag && (e.buttons & 1)) {
-        const dpr = canvas.width / canvas.getBoundingClientRect().width;
-        const dx = e.clientX - drag.x;
-        const dy = e.clientY - drag.y;
-        if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true;
-        if (drag.moved && !(sim.scenario.controlMode === 'avatar' && sim.avatar)) {
-          r.camera.x = drag.cx - (dx * dpr) / (TILE * r.camera.zoom);
-          r.camera.y = drag.cy - (dy * dpr) / (TILE * r.camera.zoom);
-        }
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') {
+        const [px, py] = pos(e);
+        const [wx, wy] = r.toWorld(px, py);
+        r.hoverTile = { x: Math.floor(wx), y: Math.floor(wy) };
+      }
+      if (!drag || drag.id !== e.pointerId) return;
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 8) drag.moved = true;
+      if (drag.moved && !(sim.scenario.controlMode === 'avatar' && sim.avatar)) {
+        r.camera.x = drag.cx - (dx * ratio()) / r.scale;
+        r.camera.y = drag.cy - (dy * ratio()) / r.scale;
       }
     };
-    const onUp = (e: MouseEvent) => {
-      if (drag && !drag.moved) {
+    const onUp = (e: PointerEvent) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      if (!drag.moved) {
         const [px, py] = pos(e);
         const hit = r.pick(sim, px, py);
         setSelected(hit.entity?.id ?? null);
       }
+      drag = null;
+    };
+    const onCancel = () => {
       drag = null;
     };
     const onLeave = () => {
@@ -187,18 +217,20 @@ export function Game({ rulepack, scenario, onExit }: Props) {
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      r.camera.zoom = Math.max(1, Math.min(10, r.camera.zoom + (e.deltaY < 0 ? 1 : -1)));
+      r.zoomBy(e.deltaY < 0 ? 1 : -1);
     };
-    canvas.addEventListener('mousedown', onDown);
-    canvas.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-    canvas.addEventListener('mouseleave', onLeave);
+    canvas.addEventListener('pointerdown', onDown);
+    canvas.addEventListener('pointermove', onMove);
+    canvas.addEventListener('pointerup', onUp);
+    canvas.addEventListener('pointercancel', onCancel);
+    canvas.addEventListener('pointerleave', onLeave);
     canvas.addEventListener('wheel', onWheel, { passive: false });
     return () => {
-      canvas.removeEventListener('mousedown', onDown);
-      canvas.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-      canvas.removeEventListener('mouseleave', onLeave);
+      canvas.removeEventListener('pointerdown', onDown);
+      canvas.removeEventListener('pointermove', onMove);
+      canvas.removeEventListener('pointerup', onUp);
+      canvas.removeEventListener('pointercancel', onCancel);
+      canvas.removeEventListener('pointerleave', onLeave);
       canvas.removeEventListener('wheel', onWheel);
     };
   }, [sim]);
@@ -248,7 +280,7 @@ export function Game({ rulepack, scenario, onExit }: Props) {
   return (
     <div className="game">
       <header className="topbar">
-        <button className="ghost" onClick={onExit} title="처음으로">
+        <button className="ghost" onClick={onExit} title="처음으로" aria-label="처음으로">
           ←
         </button>
         <div className="title">
@@ -271,6 +303,7 @@ export function Game({ rulepack, scenario, onExit }: Props) {
           ))}
         </div>
         <div className="file">
+          <ResolutionPicker value={res} onChange={setRes} />
           <button onClick={save}>저장</button>
           <button onClick={load}>불러오기</button>
         </div>
@@ -278,7 +311,13 @@ export function Game({ rulepack, scenario, onExit }: Props) {
 
       <div className="stage" ref={wrapRef}>
         <canvas ref={canvasRef} />
-        {avatarMode && <div className="hint">방향키/WASD 이동 · 스페이스 일시정지</div>}
+        <Controls
+          sim={sim}
+          avatarMode={avatarMode}
+          onDir={setDir}
+          onZoom={(d) => rendererRef.current?.zoomBy(d)}
+          notify={notify}
+        />
         {sim.outcome && (
           <div className="overlay">
             <div className={`card ${sim.outcome.result}`}>
@@ -304,6 +343,7 @@ export function Game({ rulepack, scenario, onExit }: Props) {
 
       <SidePanel
         sim={sim}
+        res={res}
         selected={selected}
         onSelect={setSelected}
         packSource={packSource}
