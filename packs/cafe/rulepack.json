@@ -1,0 +1,245 @@
+{
+  "format": "playforge-rulepack",
+  "id": "cafe",
+  "name": "카페 운영",
+  "version": "0.1.0",
+  "description": "작은 카페를 운영한다. 손님 응대, 재고, 가격, 바리스타 피로를 관리해 자금을 모은다.",
+  "time": { "tickLabel": "1분", "ticksPerDay": 600 },
+
+  "globals": {
+    "money": { "default": 300, "label": "자금" },
+    "beans": { "default": 40, "min": 0, "int": true, "label": "원두 (잔 분량)" },
+    "milk": { "default": 20, "min": 0, "int": true, "label": "우유 (잔 분량)" },
+    "price_coffee": { "default": 4, "min": 1, "max": 20, "label": "커피 가격" },
+    "price_latte": { "default": 5, "min": 1, "max": 20, "label": "라테 가격" },
+    "fair_price": { "default": 4, "label": "손님이 생각하는 적정 가격" },
+    "reputation": { "default": 50, "min": 0, "max": 100, "label": "평판" },
+    "traffic": { "default": 0.12, "min": 0, "max": 1, "label": "기본 손님 유입률 (틱당)" },
+    "capacity": { "default": 12, "int": true, "label": "가게 수용 인원" },
+    "wage": { "default": 40, "label": "바리스타 일당" },
+    "hire_cost": { "default": 100, "label": "고용 비용" },
+    "train_cost": { "default": 60, "label": "교육 비용" },
+    "bean_pack_cost": { "default": 20, "label": "원두 10잔분 가격" },
+    "milk_pack_cost": { "default": 12, "label": "우유 10잔분 가격" },
+    "served": { "default": 0, "int": true, "label": "누적 판매" },
+    "lost": { "default": 0, "int": true, "label": "누적 이탈 손님" },
+    "served_today": { "default": 0, "int": true, "label": "오늘 판매" },
+    "lost_today": { "default": 0, "int": true, "label": "오늘 이탈" },
+    "door_x": { "default": 1, "int": true, "label": "입구 X" },
+    "door_y": { "default": 7, "int": true, "label": "입구 Y" },
+    "counter_x": { "default": 6, "int": true, "label": "카운터 X" },
+    "counter_y": { "default": 2, "int": true, "label": "카운터 Y" }
+  },
+
+  "entityTypes": {
+    "customer": {
+      "label": "손님",
+      "sprite": "customer",
+      "props": {
+        "state": { "default": "entering", "label": "상태" },
+        "order": { "choice": ["coffee", "coffee", "latte"], "label": "주문" },
+        "patience": { "random": [15, 40], "int": true, "label": "인내심 (분)" },
+        "wait": { "default": 0, "int": true, "label": "기다린 시간" }
+      }
+    },
+    "barista": {
+      "label": "바리스타",
+      "sprite": "barista",
+      "props": {
+        "skill": { "default": 2, "min": 1, "max": 5, "int": true, "label": "숙련도" },
+        "fatigue": { "default": 0, "min": 0, "max": 100, "label": "피로도" },
+        "busy": { "default": 0, "min": 0, "int": true, "label": "남은 작업 시간" },
+        "serving": { "default": 0, "int": true, "label": "응대 중인 손님 id" },
+        "resting": { "default": 0, "min": 0, "int": true, "label": "남은 휴식 시간" }
+      }
+    }
+  },
+
+  "rules": [
+    {
+      "id": "customer_arrive",
+      "label": "손님 방문",
+      "if": "count(\"customer\") < world.capacity and chance(world.traffic * (0.5 + world.reputation / 100) * clamp(world.fair_price / world.price_coffee, 0.3, 1.5))",
+      "do": ["spawn(\"customer\", world.door_x, world.door_y)"]
+    },
+    {
+      "id": "customer_enter",
+      "label": "카운터로 이동",
+      "for": "customer",
+      "if": "self.state == \"entering\"",
+      "do": [
+        "move_toward(self, world.counter_x, world.counter_y + 1)",
+        { "if": "self.x == world.counter_x and self.y == world.counter_y + 1", "do": ["self.state = \"queue\""] }
+      ]
+    },
+    {
+      "id": "customer_wait",
+      "label": "줄 서서 기다리기",
+      "for": "customer",
+      "if": "self.state == \"queue\"",
+      "do": [
+        "self.wait += 1",
+        {
+          "if": "self.wait > self.patience",
+          "do": [
+            "self.state = \"leaving\"",
+            "world.lost += 1",
+            "world.lost_today += 1",
+            "world.reputation -= 2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "barista_finish",
+      "label": "음료 완성",
+      "for": "barista",
+      "if": "self.serving != 0 and self.busy == 1",
+      "do": [
+        "let c = get(self.serving)",
+        {
+          "if": "c.order == \"latte\"",
+          "do": ["world.money += world.price_latte", "world.milk -= 1"],
+          "else": ["world.money += world.price_coffee"]
+        },
+        "world.beans -= 1",
+        "c.state = \"leaving\"",
+        "world.served += 1",
+        "world.served_today += 1",
+        "world.reputation += 0.3 * clamp(world.fair_price / world.price_coffee, 0, 1.5)",
+        "self.serving = 0"
+      ]
+    },
+    {
+      "id": "barista_work",
+      "label": "음료 만들기",
+      "for": "barista",
+      "if": "self.busy > 0",
+      "do": ["self.busy -= 1", "self.fatigue += 0.25"]
+    },
+    {
+      "id": "barista_rest",
+      "label": "휴식",
+      "for": "barista",
+      "if": "self.resting > 0",
+      "do": ["self.resting -= 1", "self.fatigue -= 1.5"]
+    },
+    {
+      "id": "barista_pick",
+      "label": "주문 받기",
+      "for": "barista",
+      "if": "self.busy == 0 and self.resting == 0 and world.beans > 0 and any(\"customer\", it.state == \"queue\")",
+      "do": [
+        "let c = first(\"customer\", it.state == \"queue\")",
+        {
+          "if": "c.order == \"latte\" and world.milk <= 0",
+          "do": ["c.state = \"leaving\"", "world.lost_today += 1", "world.lost += 1", "world.reputation -= 1", "emit(\"out_of_milk\")"],
+          "else": [
+            "c.state = \"ordered\"",
+            "self.serving = c.id",
+            "self.busy = max(2, 7 - self.skill + floor(self.fatigue / 25))"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "customer_leave",
+      "label": "가게 나가기",
+      "for": "customer",
+      "if": "self.state == \"leaving\"",
+      "do": [
+        "move_toward(self, world.door_x, world.door_y)",
+        { "if": "self.x == world.door_x and self.y == world.door_y", "do": ["destroy(self)"] }
+      ]
+    },
+    {
+      "id": "low_beans_warning",
+      "label": "원두 부족 알림",
+      "every": 60,
+      "if": "world.beans < 5",
+      "do": ["log(\"원두가 \" + world.beans + \"잔 분량밖에 남지 않았습니다\")"]
+    },
+    {
+      "id": "day_end",
+      "label": "하루 마감",
+      "every": 600,
+      "offset": 599,
+      "do": [
+        "world.money -= world.wage * count(\"barista\")",
+        "log(time.day + \"일차 마감: 판매 \" + world.served_today + \"잔, 이탈 \" + world.lost_today + \"명, 자금 \" + round(world.money))",
+        "world.served_today = 0",
+        "world.lost_today = 0",
+        "emit(\"day_end\")"
+      ]
+    },
+    {
+      "id": "barista_overnight",
+      "label": "밤사이 회복",
+      "on": "day_end",
+      "for": "barista",
+      "do": ["self.fatigue = 0", "self.resting = 0"]
+    },
+    {
+      "id": "milk_out_notice",
+      "label": "우유 품절 알림",
+      "on": "out_of_milk",
+      "do": ["log(\"우유가 떨어져 라테 손님이 돌아갔습니다\")"]
+    }
+  ],
+
+  "actions": [
+    {
+      "id": "set_prices",
+      "label": "가격 변경",
+      "params": {
+        "coffee": { "type": "number", "default": 4, "min": 1, "max": 20, "label": "커피" },
+        "latte": { "type": "number", "default": 5, "min": 1, "max": 20, "label": "라테" }
+      },
+      "do": ["world.price_coffee = params.coffee", "world.price_latte = params.latte"]
+    },
+    {
+      "id": "buy_beans",
+      "label": "원두 구매",
+      "params": { "packs": { "type": "number", "default": 1, "min": 1, "max": 10, "int": true, "label": "묶음 수 (10잔분)" } },
+      "if": "world.money >= world.bean_pack_cost * params.packs",
+      "do": ["world.money -= world.bean_pack_cost * params.packs", "world.beans += 10 * params.packs"]
+    },
+    {
+      "id": "buy_milk",
+      "label": "우유 구매",
+      "params": { "packs": { "type": "number", "default": 1, "min": 1, "max": 10, "int": true, "label": "묶음 수 (10잔분)" } },
+      "if": "world.money >= world.milk_pack_cost * params.packs",
+      "do": ["world.money -= world.milk_pack_cost * params.packs", "world.milk += 10 * params.packs"]
+    },
+    {
+      "id": "hire_barista",
+      "label": "바리스타 고용",
+      "if": "world.money >= world.hire_cost and count(\"barista\") < 4",
+      "do": [
+        "world.money -= world.hire_cost",
+        "spawn(\"barista\", world.counter_x - 1 + count(\"barista\"), world.counter_y - 1)",
+        "log(\"새 바리스타를 고용했습니다\")"
+      ]
+    },
+    {
+      "id": "give_break",
+      "label": "휴식 주기",
+      "for": "barista",
+      "if": "self.busy == 0 and self.resting == 0",
+      "do": ["self.resting = 20"]
+    },
+    {
+      "id": "train",
+      "label": "교육하기",
+      "for": "barista",
+      "if": "world.money >= world.train_cost and self.skill < 5",
+      "do": ["world.money -= world.train_cost", "self.skill += 1"]
+    }
+  ],
+
+  "goals": [
+    { "id": "rich", "label": "자금 1,000 달성", "result": "win", "if": "world.money >= 1000" },
+    { "id": "bankrupt", "label": "파산", "result": "lose", "if": "world.money < 0" },
+    { "id": "bad_reputation", "label": "평판 붕괴", "result": "lose", "if": "world.reputation <= 0" }
+  ]
+}

@@ -1,1 +1,107 @@
 # PlayForge
+
+데이터로 장르를 정의하는 범용 시뮬레이션 엔진. 엔진 코어는 장르를 모르고, 장르는 **룰팩(JSON)** 으로 정의한다.
+
+## 현재 진행 상황
+
+| 단계 | 내용 | 상태 |
+| --- | --- | --- |
+| 1 | 엔진 코어 (엔티티·속성·규칙·틱·저장, 규칙 언어) | 완료: 카페 룰팩 헤드리스 실행 |
+| 2 | MVP 플레이 (도트 월드 렌더러, 관리자·아바타 모드, 국가 운영 룰팩) | 예정 |
+| 3 | 도트 변환기 | 예정 |
+| 4 | 창작 도구 | 예정 |
+| 5 | 규모 확장 | 예정 |
+
+## 빠르게 실행
+
+```bash
+pnpm install
+pnpm test                                                     # 테스트
+pnpm sim packs/cafe/scenarios/first-cafe.json --days 3 --bot cafe   # 화면 없이 3일 운영
+pnpm sim packs/cafe/scenarios/first-cafe.json --days 3              # 아무 명령 없이 (재고가 떨어진다)
+```
+
+## 구조
+
+```
+packages/core/   시뮬레이션 엔진 (장르 무관)
+  src/expr/      규칙 언어: 파서, 평가기, 내장 함수
+  src/schema.ts  룰팩·시나리오 형식 (zod)
+  src/compile.ts 룰팩 검증 + 모든 식을 미리 파싱·정적 검사
+  src/simulation.ts  틱 진행, 명령, 이벤트, 목표, 저장/불러오기/리플레이
+packs/cafe/      카페 운영 룰팩 + 시나리오
+tools/           헤드리스 실행기(sim.ts), 테스트용 자동 플레이어(bots.ts)
+```
+
+## 룰팩 작성법
+
+룰팩은 다섯 가지로 이루어진다: **전역 값**, **엔티티 타입**, **규칙**, **명령(플레이어 행동)**, **목표**.
+
+```jsonc
+{
+  "format": "playforge-rulepack",
+  "id": "village", "name": "마을", "version": "0.1.0",
+  "time": { "tickLabel": "1시간", "ticksPerDay": 24 },
+  "globals": {
+    "food": { "default": 100, "min": 0, "label": "식량" }   // 숫자만 써도 됨: "food": 100
+  },
+  "entityTypes": {
+    "citizen": {
+      "props": {
+        "hunger": { "random": [0, 30], "int": true },     // 생성 시 난수
+        "job": { "choice": ["농부", "대장장이"] }          // 생성 시 무작위 선택
+      }
+    }
+  },
+  "rules": [
+    {
+      "id": "eat", "for": "citizen",                       // 시민마다 실행 (self)
+      "if": "self.hunger > 80 and world.food > 0",
+      "do": ["self.hunger = 0", "world.food -= 1"],
+      "else": ["self.hunger += 1"]
+    },
+    { "id": "census", "every": 24, "do": ["log(\"인구 \" + count(\"citizen\"))"] },
+    { "id": "on_famine", "on": "famine", "do": ["log(\"기근!\")"] }   // emit("famine")에 반응
+  ],
+  "actions": [
+    { "id": "feast", "label": "잔치", "if": "world.food >= 20", "do": ["world.food -= 20"] }
+  ],
+  "goals": [
+    { "id": "grow", "label": "인구 50", "result": "win", "if": "count(\"citizen\") >= 50" }
+  ]
+}
+```
+
+### 규칙 언어
+
+- 값: 숫자, `"문자열"`, `true/false`, `null`
+- 연산: `+ - * / %`, `== != < <= > >=`, `and or not` (`&& || !`도 가능), `조건 ? a : b`
+- 이름: `world`(전역 값), `time`(`tick`, `day`, `tick_of_day`), `self`(for 규칙·명령 대상), `params`(명령 매개변수), `event`(`name`, `value`), `it`(집계 함수 안)
+- 문장(`do`): `a = b`, `+= -= *= /=`, `let 변수 = 값`, 함수 호출, 중첩 블록 `{ "if": ..., "do": [...], "else": [...] }`
+- 속성에 `min/max/int`를 정의하면 값을 넣을 때 자동으로 범위가 적용된다.
+
+| 분류 | 함수 |
+| --- | --- |
+| 수학 | `min max abs floor ceil round(x, 자릿수?) sqrt pow clamp distance text` |
+| 난수 (시드 기반) | `random() random_int(a, b) chance(p) pick(a, b, ...)` |
+| 조회·집계 | `get(id) exists(id) count/any/first("타입", 조건?) all("타입", 조건) sum/avg("타입", 값, 조건?) nearest("타입", x, y, 조건?)` |
+| 효과 (do 안에서만) | `spawn("타입", x?, y?) destroy(e) move_toward(e, x, y, 칸?) emit("이벤트", 값?) log(텍스트)` |
+
+### 실행 순서 (한 틱)
+
+1. 예약된 플레이어 명령 적용
+2. tick 규칙을 정의 순서대로 실행 (`for` 규칙은 엔티티 생성 순서대로)
+3. `emit()`된 이벤트를 처리 (이벤트 규칙)
+4. 목표 확인 → 달성 시 정지
+
+같은 시드와 같은 명령이면 결과가 항상 같다. 그래서 저장 파일 없이 **명령 기록만으로 리플레이**가 가능하다.
+
+### 오류 확인
+
+룰팩을 불러올 때 모든 식을 미리 검사해서, 없는 값·속성·타입·함수, 조건식 안의 `spawn()` 같은 실수를 **한꺼번에** 위치와 함께 알려준다.
+
+```
+룰팩 검사 실패 (2건)
+  - rules[eat].if: 전역 값 'world.gold'이(가) 정의되지 않았습니다
+  - rules[eat].do[1]: 'citizen' 타입에 속성 'mood'이(가) 없습니다
+```

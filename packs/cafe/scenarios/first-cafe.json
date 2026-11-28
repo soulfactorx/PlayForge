@@ -1,0 +1,11 @@
+{
+  "format": "playforge-scenario",
+  "id": "first_cafe",
+  "name": "첫 카페",
+  "description": "바리스타 한 명과 작은 가게로 시작한다. 재고를 챙기고 바리스타를 쉬게 하며 자금 1,000을 모으자.",
+  "rulepack": "cafe",
+  "seed": 20261128,
+  "controlMode": "manager",
+  "map": { "width": 12, "height": 8 },
+  "entities": [{ "type": "barista", "x": 6, "y": 1 }]
+}
