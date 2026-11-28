@@ -5,7 +5,7 @@ import {
 import { RESOLUTIONS, SPRITES, spriteDataUrl } from '@playforge/render';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { applyAssets, loadLibrary, loadOverrides, saveLibrary, saveOverrides } from './assets';
-import { AnimPreview, PixelEditor, drawPixels, type Tool } from './PixelEditor';
+import { AnimPreview, PixelEditor, drawPixels, pixelsToCanvas, type Tool } from './PixelEditor';
 import { SAMPLES, fileToImage, sampleImage } from './samples';
 
 const KIND_LABEL: Record<AssetKind, string> = { character: '캐릭터', item: '아이템·오브젝트', tile: '배경 타일' };
@@ -479,23 +479,26 @@ function TilesView({ tiles }: { tiles: TileSet }) {
   const w = tiles.map[0]!.length;
   const h = tiles.map.length;
   const n = tiles.size;
-  const cell = Math.max(1, Math.floor(420 / (w * n)));
+  // 미리보기 캔버스는 가로 최대 1024px (256px 타일 24칸이면 6144px라 줄여서 그린다)
+  const scale = Math.min(Math.max(1, Math.floor(420 / (w * n))), 1024 / (w * n)) || 1;
+  const cw = Math.max(1, Math.round(w * n * scale));
+  const ch = Math.max(1, Math.round(h * n * scale));
   useEffect(() => {
     const ctx = mapRef.current!.getContext('2d')!;
-    const tileCanvas = document.createElement('canvas');
-    tileCanvas.width = n * cell;
-    tileCanvas.height = n * cell;
-    const tctx = tileCanvas.getContext('2d')!;
+    ctx.imageSmoothingEnabled = scale < 1;
+    ctx.imageSmoothingQuality = 'high';
+    const canvases = tiles.tiles.map((t) => pixelsToCanvas(t, n, n, tiles.palette));
     tiles.map.forEach((row, y) =>
-      [...row].forEach((ch, x) => {
-        drawPixels(tctx, tiles.tiles[tiles.legend[ch]!]!, n, n, tiles.palette, cell);
-        ctx.drawImage(tileCanvas, x * n * cell, y * n * cell);
+      [...row].forEach((c, x) => {
+        const x0 = Math.round(x * n * scale);
+        const y0 = Math.round(y * n * scale);
+        ctx.drawImage(canvases[tiles.legend[c]!]!, x0, y0, Math.round((x + 1) * n * scale) - x0, Math.round((y + 1) * n * scale) - y0);
       }),
     );
-  }, [tiles, cell, n]);
+  }, [tiles, scale, n]);
   return (
     <div className="tiles-view">
-      <canvas ref={mapRef} width={w * n * cell} height={h * n * cell} className="tile-map" />
+      <canvas ref={mapRef} width={cw} height={ch} className="tile-map" />
       <p className="muted small">
         {w} x {h} 칸 맵, 서로 다른 타일 {tiles.tiles.length}종 (비슷한 타일은 하나로 합쳤습니다)
       </p>
@@ -512,5 +515,5 @@ function TileThumb({ px, size, palette }: { px: Uint8Array; size: number; palett
   const ref = useRef<HTMLCanvasElement>(null);
   const cell = Math.max(1, Math.floor(40 / size));
   useEffect(() => drawPixels(ref.current!.getContext('2d')!, px, size, size, palette, cell), [px, size, palette, cell]);
-  return <canvas ref={ref} width={size * cell} height={size * cell} />;
+  return <canvas ref={ref} width={size * cell} height={size * cell} className="tile-thumb" />;
 }

@@ -21,12 +21,14 @@ describe('스프라이트 해상도', () => {
     const ratio = (n: number) => buildSprite('tree', n)[0]!.filter((c) => c === 1).length / (n * n);
     expect(ratio(32)).toBeLessThan(ratio(16));
     expect(ratio(48)).toBeLessThan(ratio(32));
+    expect(ratio(128)).toBeLessThan(ratio(64));
+    expect(ratio(256)).toBeLessThan(ratio(128));
   });
 
   it('사람: 16px 원본 형태를 유지한 채 확대·축소', () => {
     const solid = (n: number) => buildSprite('knight', n)[0]!.filter((c) => c !== 0).length / (n * n);
     const base = solid(16);
-    for (const n of [8, 32, 48]) expect(Math.abs(solid(n) - base)).toBeLessThan(0.08);
+    for (const n of RESOLUTIONS) expect(Math.abs(solid(n) - base), `${n}px`).toBeLessThan(0.08);
   });
 
   it('같은 입력이면 같은 그림 (결정적)', () => {

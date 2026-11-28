@@ -637,6 +637,7 @@ button.danger {
 .pixel-editor {
   width: min(384px, 100%);
   height: auto;
+  background: repeating-conic-gradient(#2a2836 0% 25%, #33313f 0% 50%) 0 0 / 12px 12px;
   image-rendering: pixelated;
   border: 1px solid var(--line);
   border-radius: 4px;
@@ -649,6 +650,9 @@ button.danger {
   justify-items: center;
 }
 .anim-preview {
+  width: 96px;
+  height: 96px;
+  background: repeating-conic-gradient(#2a2836 0% 25%, #33313f 0% 50%) 0 0 / 8px 8px;
   image-rendering: pixelated;
   border: 1px solid var(--line);
   border-radius: 4px;
@@ -715,6 +719,8 @@ button.danger {
   gap: 4px;
 }
 .tile-set canvas {
+  width: 40px;
+  height: 40px;
   image-rendering: pixelated;
   border: 1px solid var(--line);
 }

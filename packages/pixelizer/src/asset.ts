@@ -20,23 +20,42 @@ export interface PixelAsset {
 
 const DIGITS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_';
 
+/** 저장 가능한 에셋 크기 */
+export const ASSET_SIZES = [8, 16, 24, 32, 48, 64, 96, 128, 192, 256];
+
+/**
+ * 픽셀 인덱스를 한 글자씩. 같은 색이 4칸 이상 이어지면 '색*길이.'로 줄인다
+ * (예: 투명 300칸 → '0*8c.'). 256px 그림도 수 KB 정도로 저장된다.
+ */
 export function encodeFrame(px: Uint8Array): string {
   let s = '';
-  for (const v of px) {
+  for (let i = 0; i < px.length; ) {
+    const v = px[i]!;
     if (v >= DIGITS.length) throw new Error('팔레트는 64색까지 저장할 수 있습니다');
-    s += DIGITS[v];
+    let run = 1;
+    while (i + run < px.length && px[i + run] === v) run++;
+    s += run >= 4 ? `${DIGITS[v]}*${run.toString(36)}.` : DIGITS[v]!.repeat(run);
+    i += run;
   }
   return s;
 }
 
 export function decodeFrame(s: string): Uint8Array {
-  const out = new Uint8Array(s.length);
+  const out: number[] = [];
   for (let i = 0; i < s.length; i++) {
     const v = DIGITS.indexOf(s[i]!);
     if (v < 0) throw new Error('에셋 프레임 형식이 올바르지 않습니다');
-    out[i] = v;
+    if (s[i + 1] === '*') {
+      const end = s.indexOf('.', i + 2);
+      const run = parseInt(s.slice(i + 2, end), 36);
+      if (end < 0 || !Number.isFinite(run) || run < 1) throw new Error('에셋 프레임 형식이 올바르지 않습니다');
+      for (let k = 0; k < run; k++) out.push(v);
+      i = end;
+    } else {
+      out.push(v);
+    }
   }
-  return out;
+  return Uint8Array.from(out);
 }
 
 /**
@@ -57,7 +76,7 @@ export function parseAsset(json: unknown): PixelAsset {
   const a = json as PixelAsset;
   if (!a || a.format !== 'playforge-asset' || a.version !== 1) throw new Error('PlayForge 에셋 형식이 아닙니다');
   if (!/^my_[a-z0-9_]+$/.test(a.key)) throw new Error('에셋 키는 my_ 로 시작하는 영문·숫자여야 합니다');
-  if (![8, 16, 24, 32, 48, 64].includes(a.size)) throw new Error('지원하지 않는 크기입니다');
+  if (!ASSET_SIZES.includes(a.size)) throw new Error('지원하지 않는 크기입니다');
   if (!Array.isArray(a.frames) || !a.frames.length) throw new Error('프레임이 없습니다');
   for (const f of a.frames) {
     const px = decodeFrame(f);

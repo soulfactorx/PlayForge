@@ -10,7 +10,7 @@
 
 /** 기본 해상도 (게임 좌표 1칸 = 1타일) */
 export const TILE = 16;
-export const RESOLUTIONS = [8, 16, 32, 48] as const;
+export const RESOLUTIONS = [8, 16, 24, 32, 48, 64, 96, 128, 192, 256] as const;
 export type Resolution = (typeof RESOLUTIONS)[number];
 
 /** PlayForge 기본 팔레트 (0 = 투명) */
@@ -120,7 +120,8 @@ class Canvas {
 
 /** 고해상도에서 잡티가 모래알처럼 보이지 않도록 몇 픽셀씩 뭉친 좌표 */
 function clump(v: number, n: number): number {
-  return Math.floor(v / Math.max(1, Math.round((n / TILE) * 0.6)));
+  // 너무 크게 뭉치면 고해상도에서 오히려 거칠어 보이므로 최대 2px
+  return Math.floor(v / Math.max(1, Math.min(2, Math.round((n / TILE) * 0.6))));
 }
 
 /** 위치마다 고정된 의사 난수 (같은 입력이면 같은 무늬) */
@@ -199,13 +200,42 @@ function half(src: Frame, n: number): Frame {
   return out;
 }
 
-/** 16px 원본을 해상도 n으로 */
+/** 가장 가까운 픽셀로 크기 바꾸기 (특수한 크기용 대비책) */
+function nearestResize(src: Frame, from: number, to: number): Frame {
+  const out = new Uint8Array(to * to);
+  for (let y = 0; y < to; y++) {
+    const sy = Math.min(from - 1, Math.floor(((y + 0.5) * from) / to));
+    for (let x = 0; x < to; x++) out[y * to + x] = src[sy * from + Math.min(from - 1, Math.floor(((x + 0.5) * from) / to))]!;
+  }
+  return out;
+}
+
+/**
+ * 16px 원본을 해상도 n으로.
+ * 16의 배수는 Scale2x·Scale3x를 이어 붙이고 (32 = 2x, 96 = 2x·3x, 256 = 2x·2x·2x·2x),
+ * 24처럼 16의 1.5배는 두 배 크기로 만든 뒤 절반으로 줄인다.
+ */
 function resample16(src: Frame, n: number): Frame {
   if (n === 16) return src;
-  if (n === 32) return scale2x(src, 16);
-  if (n === 48) return scale3x(src, 16);
   if (n === 8) return half(src, 16);
-  throw new Error(`지원하지 않는 해상도 ${n}`);
+  if (n % 16 === 0) {
+    let f = src;
+    let size = 16;
+    let k = n / 16;
+    while (k % 2 === 0) {
+      f = scale2x(f, size);
+      size *= 2;
+      k /= 2;
+    }
+    while (k % 3 === 0) {
+      f = scale3x(f, size);
+      size *= 3;
+      k /= 3;
+    }
+    return k === 1 ? f : nearestResize(f, size, n);
+  }
+  if ((2 * n) % 16 === 0) return half(resample16(src, 2 * n), 2 * n);
+  return nearestResize(src, 16, n);
 }
 
 // ─── 사람 ──────────────────────────────────────────────────────────────

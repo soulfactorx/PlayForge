@@ -64,8 +64,8 @@ export interface Camera {
   /** 화면 중앙의 월드 좌표 (타일 단위) */
   x: number;
   y: number;
-  /** 정수 배율 (도트 1개가 화면 몇 픽셀인지) */
-  zoom: number;
+  /** 화면에서 타일 한 칸의 크기 (기기 픽셀) */
+  tile: number;
 }
 
 export interface Pick {
@@ -74,12 +74,18 @@ export interface Pick {
   entity: Entity | null;
 }
 
+/** 화면 타일 크기 한계 (기기 픽셀) */
+const MIN_TILE = 8;
+const MAX_TILE = 512;
+
 /**
- * 도트 월드 렌더러 (Canvas 2D, 정수 배율, 픽셀 보간 없음).
+ * 도트 월드 렌더러 (Canvas 2D).
+ * - 화면 타일이 도트 해상도 이상이면 정수 배로 맞춰 또렷하게 (보간 없음)
+ * - 해상도보다 작게 보일 때는 부드럽게 축소한다 (고해상도 에셋을 작은 화면에서 볼 때)
  * 시뮬레이션 상태를 읽기만 한다.
  */
 export class MapRenderer {
-  readonly camera: Camera = { x: 0, y: 0, zoom: 3 };
+  readonly camera: Camera = { x: 0, y: 0, tile: 48 };
   /** 도트 해상도: 타일 한 칸이 몇 도트인지 */
   private _res: Resolution = 16;
   selectedId: number | null = null;
@@ -89,9 +95,6 @@ export class MapRenderer {
   private readonly ctx: CanvasRenderingContext2D;
   private prev = new Map<number, { x: number; y: number }>();
   private moving = new Set<number>();
-  private ground: Canvas | null = null;
-  private groundSim: Simulation | null = null;
-  private groundVersion = -1;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -115,25 +118,31 @@ export class MapRenderer {
     return this._res;
   }
 
+  /** 해상도 이상이면 해상도의 정수 배로, 아래면 그대로 (정수 픽셀) */
+  private snap(px: number): number {
+    const t = Math.min(MAX_TILE, Math.max(MIN_TILE, px));
+    return t >= this._res ? Math.max(1, Math.round(t / this._res)) * this._res : Math.max(1, Math.round(t));
+  }
+
   /** 해상도를 바꿔도 화면의 타일 크기는 비슷하게 유지한다 */
   setResolution(n: Resolution): void {
     if (n === this._res) return;
-    const screenTile = this._res * this.camera.zoom;
     this._res = n;
-    this.camera.zoom = Math.max(1, Math.round(screenTile / n));
-    this.groundSim = null;
+    this.camera.tile = this.snap(this.camera.tile);
   }
 
   /** 화면에서 타일 한 칸이 대략 px 픽셀이 되도록 */
   setTileScreenSize(px: number): void {
-    this.camera.zoom = Math.max(1, Math.round(px / this._res));
+    this.camera.tile = this.snap(px);
   }
 
+  /** 확대/축소 한 단계: 화면 타일 크기를 약 1.25배씩 */
   zoomBy(dir: 1 | -1): void {
-    // 해상도가 높을수록 배율 한 단계가 크게 느껴지므로, 화면 타일 크기를 약 1.25배씩 바꾼다
-    const cur = this._res * this.camera.zoom;
-    const target = dir > 0 ? Math.max(cur + this._res, cur * 1.25) : Math.min(cur - this._res, cur / 1.25);
-    this.camera.zoom = Math.max(1, Math.min(Math.ceil(160 / this._res), Math.round(target / this._res)));
+    const cur = this.camera.tile;
+    let next = this.snap(dir > 0 ? cur * 1.25 : cur / 1.25);
+    // 정수 배 맞춤 때문에 제자리면 한 칸 더
+    if (next === cur) next = this.snap(dir > 0 ? cur + Math.max(1, Math.min(this._res, cur * 0.25)) : cur - Math.max(1, cur * 0.2));
+    this.camera.tile = next;
   }
 
   centerOn(x: number, y: number): void {
@@ -145,13 +154,15 @@ export class MapRenderer {
     const { width, height } = sim.scenario.map;
     this.camera.x = width / 2;
     this.camera.y = height / 2;
-    const fit = Math.floor(Math.min(this.canvas.width / (width * this._res), this.canvas.height / (height * this._res)));
-    this.camera.zoom = Math.max(1, Math.min(Math.ceil(96 / this._res), fit));
+    const fit = Math.floor(Math.min(this.canvas.width / width, this.canvas.height / height));
+    // 맵이 화면에 다 들어오게, 너무 크지 않게
+    const t = Math.min(fit, 160);
+    this.camera.tile = t >= this._res ? Math.max(1, Math.floor(t / this._res)) * this._res : Math.max(MIN_TILE, t);
   }
 
   /** 화면에서 타일 한 칸의 픽셀 크기 */
   get scale(): number {
-    return this._res * this.camera.zoom;
+    return this.camera.tile;
   }
 
   /** 월드 타일 좌표 → 화면 픽셀 */
@@ -173,27 +184,9 @@ export class MapRenderer {
     const tileX = Math.floor(wx);
     const tileY = Math.floor(wy);
     const hits = sim.entities().filter((e) => e.props.x === tileX && e.props.y === tileY && spriteKeyOf(sim, e));
-    // 위에 그려진 것(나중에 생긴 것) 우선, 사람이 건물보다 우선
+    // 위에 그려진 것(나중에 생긴 것) 우선
     hits.sort((a, b) => b.id - a.id);
     return { tileX, tileY, entity: hits[0] ?? null };
-  }
-
-  private bakeGround(sim: Simulation): void {
-    const { width, height } = sim.scenario.map;
-    const n = this._res;
-    const c = makeCanvas(width * n, height * n);
-    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const key = sim.tileAt(x, y);
-        if (!key) continue;
-        const { canvases } = this.atlas.frames(key, n);
-        if (canvases.length === 1) ctx.drawImage(canvases[0]! as CanvasImageSource, x * n, y * n, n, n);
-      }
-    }
-    this.ground = c;
-    this.groundSim = sim;
-    this.groundVersion = spriteVersion();
   }
 
   /**
@@ -202,42 +195,43 @@ export class MapRenderer {
    */
   render(sim: Simulation, alpha: number, now: number): void {
     const { ctx, canvas } = this;
-    ctx.imageSmoothingEnabled = false;
+    const s = this.scale;
+    const n = this._res;
+    // 해상도보다 작게 그릴 때만 부드럽게 축소
+    ctx.imageSmoothingEnabled = s < n;
+    ctx.imageSmoothingQuality = 'high';
     ctx.fillStyle = '#14131b';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    if (this.groundSim !== sim || this.groundVersion !== spriteVersion()) this.bakeGround(sim);
 
-    const s = this.scale;
     const { width, height } = sim.scenario.map;
-    const [ox, oy] = this.toScreen(0, 0);
-
-    // 바닥: 정적 타일은 미리 구운 이미지, 애니메이션 타일(물)은 매 프레임
-    if (this.ground) ctx.drawImage(this.ground as CanvasImageSource, ox, oy, width * s, height * s);
-    if (sim.tiles.length) {
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
-          const key = sim.tileAt(x, y);
-          if (!key) continue;
-          const { canvases, def } = this.atlas.frames(key, this._res);
-          if (canvases.length < 2) continue;
-          const fi = Math.floor(now / def.frameMs) % canvases.length;
-          ctx.drawImage(canvases[fi] as CanvasImageSource, ox + x * s, oy + y * s, s, s);
-        }
-      }
-    } else {
-      // 타일 없는 맵: 바둑판 바닥
-      for (let y = 0; y < height; y++) {
-        for (let x = 0; x < width; x++) {
+    // 화면에 보이는 타일만 (해상도가 높아도 큰 이미지를 만들지 않는다)
+    const [wx0, wy0] = this.toWorld(0, 0);
+    const [wx1, wy1] = this.toWorld(canvas.width, canvas.height);
+    const x0 = Math.max(0, Math.floor(wx0));
+    const y0 = Math.max(0, Math.floor(wy0));
+    const x1 = Math.min(width - 1, Math.floor(wx1));
+    const y1 = Math.min(height - 1, Math.floor(wy1));
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        // 이웃 타일과 틈이 생기지 않도록 양 끝을 각각 반올림
+        const [ax, ay] = this.toScreen(x, y);
+        const [bx, by] = this.toScreen(x + 1, y + 1);
+        const key = sim.tiles.length ? sim.tileAt(x, y) : null;
+        if (!key) {
           ctx.fillStyle = (x + y) % 2 ? '#2a2836' : '#302e3e';
-          ctx.fillRect(ox + x * s, oy + y * s, s, s);
+          ctx.fillRect(ax, ay, bx - ax, by - ay);
+          continue;
         }
+        const { canvases, def } = this.atlas.frames(key, n);
+        const fi = canvases.length > 1 ? Math.floor(now / def.frameMs) % canvases.length : 0;
+        ctx.drawImage(canvases[fi] as CanvasImageSource, ax, ay, bx - ax, by - ay);
       }
     }
 
     if (this.hoverTile) {
       const [hx, hy] = this.toScreen(this.hoverTile.x, this.hoverTile.y);
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-      ctx.lineWidth = Math.max(1, Math.round(s / 16) - 1);
+      ctx.lineWidth = Math.max(1, Math.round(s / 32));
       ctx.strokeRect(hx + 0.5, hy + 0.5, s - 1, s - 1);
     }
 
@@ -260,7 +254,8 @@ export class MapRenderer {
     const avatarId = sim.avatar?.id;
     for (const d of drawn) {
       const [sx, sy] = this.toScreen(d.x, d.y);
-      const { canvases, def } = this.atlas.frames(d.key, this._res);
+      if (sx > canvas.width || sy > canvas.height || sx + s < 0 || sy + s < 0) continue;
+      const { canvases, def } = this.atlas.frames(d.key, n);
       if (def.shadow) {
         ctx.fillStyle = 'rgba(0,0,0,0.25)';
         ctx.beginPath();
@@ -270,7 +265,11 @@ export class MapRenderer {
       // 사람은 움직일 때만 걷기 프레임, 건물·타일형은 자체 애니메이션
       const animated = canvases.length > 1 && (!def.shadow || this.moving.has(d.e.id));
       const fi = animated ? Math.floor((now + d.e.id * 97) / def.frameMs) % canvases.length : 0;
-      ctx.drawImage(canvases[fi] as CanvasImageSource, sx, sy, s, s);
+      // 고정 크기 에셋도 현재 화면 크기에 맞춰 (에셋이 더 크면 부드럽게 축소)
+      const src = canvases[fi] as HTMLCanvasElement;
+      ctx.imageSmoothingEnabled = s < src.width;
+      ctx.drawImage(src as CanvasImageSource, sx, sy, s, s);
+      ctx.imageSmoothingEnabled = s < n;
 
       if (d.e.id === avatarId) this.drawMarker(sx + s / 2, sy - s * 0.15, '#f2d45c', now);
       if (d.e.id === this.selectedId) this.drawBrackets(sx, sy, s);
@@ -321,7 +320,9 @@ export function spriteDataUrl(key: string, size = 48, n: Resolution = TILE as Re
   c.width = size;
   c.height = size;
   const ctx = c.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
+  // 결과가 원본보다 작으면 부드럽게 축소, 크면 도트 그대로 확대
+  ctx.imageSmoothingEnabled = size < (src as HTMLCanvasElement).width;
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(src as CanvasImageSource, 0, 0, c.width, c.height);
   return c.toDataURL();
 }

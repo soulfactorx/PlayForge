@@ -69,7 +69,9 @@ describe('도트 변환', () => {
   });
 
   it('해상도마다 결과 크기가 맞다', () => {
-    for (const n of [8, 16, 32, 48]) expect(pixelize(sampleImage(), { size: n }).pixels).toHaveLength(n * n);
+    for (const n of [8, 16, 24, 32, 48, 64, 96, 128, 192, 256]) {
+      expect(pixelize(sampleImage(), { size: n }).pixels).toHaveLength(n * n);
+    }
   });
 
   it('자동 팔레트: 지정한 색 수 이하 + 외곽선 색', () => {
@@ -134,6 +136,11 @@ describe('에셋 형식', () => {
     };
     expect(asset.key).toBe('my_my_hero');
     expect(decodeFrame(asset.frames[0]!)).toEqual(r.pixels);
+    // 큰 그림은 연속 구간을 줄여 저장한다
+    const big = pixelize(sampleImage(), { size: 256 });
+    const enc = encodeFrame(big.pixels);
+    expect(decodeFrame(enc)).toEqual(big.pixels);
+    expect(enc.length).toBeLessThan(big.pixels.length / 2);
     expect(parseAsset(JSON.parse(JSON.stringify(asset))).key).toBe('my_my_hero');
     expect(() => parseAsset({ ...asset, size: 15 })).toThrow('크기');
     expect(() => parseAsset({ ...asset, key: 'hero' })).toThrow('my_');

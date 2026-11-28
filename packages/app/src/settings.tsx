@@ -5,8 +5,14 @@ const KEY = 'playforge.resolution';
 export const RESOLUTION_LABELS: Record<Resolution, string> = {
   8: '8px 레트로',
   16: '16px 기본',
+  24: '24px',
   32: '32px 세밀',
-  48: '48px 고해상',
+  48: '48px',
+  64: '64px 고해상',
+  96: '96px',
+  128: '128px',
+  192: '192px',
+  256: '256px 초고해상',
 };
 
 /** 저장된 도트 해상도 (없거나 읽을 수 없으면 16) */
