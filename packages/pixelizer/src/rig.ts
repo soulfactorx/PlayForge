@@ -315,11 +315,35 @@ function backHeadColors(img: PixelImage, labels: Uint8Array, outline: number): M
 
 export type RigAnims = Record<string, Uint8Array[]>;
 
+/**
+ * 방향별 그림이 따로 있을 때 (AI가 그린 4방향 시트): 앞은 앞 그림, 뒤는 뒤 그림, 옆은 옆 그림을 각자 관절로 움직인다.
+ * 오른쪽은 왼쪽을 좌우 반전 (생성 그림끼리 미세하게 다른 것보다 일관성이 낫다)
+ */
+export function rigFromViews(
+  views: { down: PixelImage; up: PixelImage; left: PixelImage },
+  kps: { down: Keypoints; up: Keypoints; left: Keypoints },
+): RigAnims {
+  const down = rigAnimations(views.down, kps.down);
+  const up = rigAnimations(views.up, kps.up, { backIsReal: true });
+  const left = rigAnimations(views.left, kps.left, { sideIsReal: true });
+  const out: RigAnims = {};
+  for (const name of ['idle', 'walk', 'action']) {
+    out[`${name}_down`] = down[`${name}_down`]!;
+    out[`${name}_up`] = up[`${name}_up`]!;
+    out[`${name}_left`] = left[`${name}_left`]!;
+    out[`${name}_right`] = left[`${name}_right`]!;
+  }
+  return out;
+}
+
 /** 리깅한 그림으로 대기·걷기·행동 x 앞·뒤·왼쪽·오른쪽 프레임을 만든다 */
-export function rigAnimations(img: PixelImage, kp: Keypoints): RigAnims {
+export function rigAnimations(
+  img: PixelImage, kp: Keypoints, opts: { backIsReal?: boolean; sideIsReal?: boolean } = {},
+): RigAnims {
   const labels = segmentParts(img, kp);
   const outline = outlineIndex(img);
-  const back = backHeadColors(img, labels, outline);
+  // 진짜 뒷모습 그림이면 얼굴 덮기를 하지 않는다
+  const back = opts.backIsReal ? undefined : backHeadColors(img, labels, outline);
   const body = (dy: number): Pose => ({ head: { dy }, torso: { dy }, armL: { dy }, armR: { dy } });
   const front: Part[] = [Part.LegL, Part.LegR, Part.Torso, Part.None, Part.Head, Part.ArmL, Part.ArmR];
   const backOrder: Part[] = [Part.ArmL, Part.ArmR, Part.LegL, Part.LegR, Part.Torso, Part.None, Part.Head];
@@ -344,7 +368,8 @@ export function rigAnimations(img: PixelImage, kp: Keypoints): RigAnims {
   ];
   const sideSwing = (a: number): Pose => ({ armR: { rot: { a, c: kp.shoulderR } } });
   const sideAction: Pose[] = [sideSwing(150), { ...sideSwing(50), ...body(1) }, sideSwing(20)];
-  const squash = { cx: kp.neck[0], body: 0.78, head: 0.92, headShift: -1 };
+  // 진짜 옆모습 그림이면 좁히지 않는다
+  const squash = opts.sideIsReal ? undefined : { cx: kp.neck[0], body: 0.78, head: 0.92, headShift: -1 };
 
   const anims: RigAnims = {};
   const sets: [string, Pose[], Pose[]][] = [['idle', idle, idle], ['walk', walk, sideWalk], ['action', action, sideAction]];

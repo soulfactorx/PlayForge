@@ -14,6 +14,7 @@ import { applyAssets, loadLibrary, loadOverrides, saveLibrary, saveOverrides } f
 import { getSample, sampleErrorText, type SampleFn } from './claude-runtime';
 import { pixelsToCanvas } from './PixelEditor';
 import { RigMode } from './RigMode';
+import { UsageBadge } from './UsageBadge';
 import { SAMPLES, fileToImage, sampleImage } from './samples';
 import { RESOLUTION_LABELS } from './settings';
 
@@ -310,6 +311,7 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
               <p className="muted small">성별·얼굴·체형까지 더 정확하게 읽습니다. 처음 누르면 허용 여부를 묻고, 본인 Claude 사용량을 씁니다.</p>
             )}
             {aiError && <p className="bad small">{aiError}</p>}
+            <UsageBadge />
           </div>
           <div className="notes">
             <h3>읽어낸 특징 · {method === 'ai' ? 'AI' : '규칙 기반'}</h3>

@@ -6,6 +6,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { RGBAImage } from '@playforge/pixelizer';
 import { featureSchema, prompt, sanitize, toBlob, type AiResult } from './ai-features';
+import { claudeCost, recordUsage } from './usage';
 
 const KEY = 'playforge.claudeKey';
 const MODEL_KEY = 'playforge.claudeModel';
@@ -104,6 +105,7 @@ export async function requestFeatures(
   } catch (e) {
     throw new AiReadError(describeError(e));
   }
+  track(msg, model, '특징 읽기');
   if (msg.stop_reason === 'refusal') throw new AiReadError('Claude가 이 그림을 처리하지 않았습니다. 다른 그림으로 시도해 주세요.');
   if (msg.stop_reason === 'max_tokens') throw new AiReadError('답이 길어 잘렸습니다. 다시 시도해 주세요.');
   const text = msg.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
@@ -112,6 +114,17 @@ export async function requestFeatures(
   } catch {
     throw new AiReadError('Claude의 답을 읽지 못했습니다. 다시 시도해 주세요.');
   }
+}
+
+/** 응답 토큰을 사용량에 남긴다 (거절 응답도 청구되므로 먼저 기록) */
+function track(msg: Anthropic.Beta.BetaMessage, requested: string, task: string): void {
+  const u = msg.usage;
+  recordUsage({
+    provider: 'claude', model: msg.model || requested, task,
+    input: (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0),
+    output: u.output_tokens ?? 0,
+    cost: claudeCost(msg.model, u, requested),
+  });
 }
 
 function describeError(e: unknown): string {
@@ -177,6 +190,7 @@ export async function requestKeypoints(
   } catch (e) {
     throw new AiReadError(describeError(e));
   }
+  track(msg, model, '관절 찾기');
   if (msg.stop_reason === 'refusal') throw new AiReadError('Claude가 이 그림을 처리하지 않았습니다. 다른 그림으로 시도해 주세요.');
   const text = msg.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
   let raw: Record<string, { x?: unknown; y?: unknown }>;

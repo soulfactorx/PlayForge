@@ -24,6 +24,8 @@ export interface PixelizeOptions {
   dither: boolean;
   /** tile 전용: 가로 타일 수 */
   tilesX?: number;
+  /** 여러 그림의 색을 통일할 때: 이 팔레트(#rrggbb 목록)를 그대로 쓴다 */
+  fixedPalette?: string[];
 }
 
 export const DEFAULT_OPTIONS: PixelizeOptions = {
@@ -122,6 +124,7 @@ function sample(
 
 /** 팔레트 결정: 공통 16색이거나, 전경 픽셀에서 뽑은 색 */
 function choosePalette(img: RGBAImage, mask: Uint8Array, opts: PixelizeOptions): string[] {
+  if (opts.fixedPalette?.length) return [...opts.fixedPalette];
   if (opts.palette === 'playforge') return [...PLAYFORGE_COLORS];
   const colors: RGB[] = [];
   const step = Math.max(1, Math.floor((img.width * img.height) / 40000));
@@ -131,6 +134,21 @@ function choosePalette(img: RGBAImage, mask: Uint8Array, opts: PixelizeOptions):
   const pal = extractPalette(colors, Math.max(2, Math.min(32, opts.palette)));
   // 외곽선용으로 충분히 어두운 색이 없으면 추가
   if (opts.outline && toLab(hexRgb(pal[darkest(pal)]!))[0] > 0.3) pal.push('#1b1a24');
+  return pal;
+}
+
+/** 여러 그림(전경)에서 함께 쓸 팔레트를 뽑는다 (4방향 그림의 색 통일) */
+export function sharedPalette(imgs: RGBAImage[], colors: number, outline = true, tolerance = 0.12): string[] {
+  const all: RGB[] = [];
+  for (const img of imgs) {
+    const mask = removeBackground(img, tolerance, true);
+    const step = Math.max(1, Math.floor((img.width * img.height) / 20000));
+    for (let p = 0; p < img.width * img.height; p += step) {
+      if (mask[p]) all.push([img.data[p * 4]!, img.data[p * 4 + 1]!, img.data[p * 4 + 2]!]);
+    }
+  }
+  const pal = extractPalette(all, Math.max(2, Math.min(32, colors)));
+  if (outline && pal.length && toLab(hexRgb(pal[darkest(pal)]!))[0] > 0.3) pal.push('#1b1a24');
   return pal;
 }
 
