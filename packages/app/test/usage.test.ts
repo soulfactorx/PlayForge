@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { generateTurnaround, listImageModels, turnaroundBody } from '../src/ai-openrouter';
+import { generateTurnaround, listImageModels, pickKeyColor, turnaroundBody } from '../src/ai-openrouter';
 import { claudeCost, formatCost, getUsage, recordUsage, resetUsage } from '../src/usage';
 
 // node 환경용 간단한 localStorage
@@ -51,6 +51,24 @@ describe('OpenRouter 4방향 그림', () => {
     expect(b.input_references).toEqual([{ type: 'image_url', image_url: { url: 'data:image/png;base64,AAA' } }]);
     expect(b.aspect_ratio).toBe('16:9');
     expect(String(b.prompt)).toContain('back view');
+  });
+
+  it('모델이 받는 설정만 보낸다', () => {
+    const gem = turnaroundBody('g', 'data:,', undefined, { aspect_ratio: { type: 'enum', values: ['1:1', '16:9'] }, input_references: {} });
+    expect(gem.aspect_ratio).toBe('16:9');
+    expect(gem.output_format).toBeUndefined();
+    const muse = turnaroundBody('m', 'data:,', undefined, { aspect_ratio: { values: ['2:1'] }, output_format: { values: ['png', 'jpeg'] } });
+    expect(muse.aspect_ratio).toBe('2:1');
+    expect(muse.output_format).toBe('png');
+  });
+
+  it('배경색은 캐릭터에 없는 색으로', () => {
+    const px = (r: number, g: number, b: number, n: number) => Array.from({ length: n }, () => [r, g, b, 255]).flat();
+    const greenChar = { width: 100, height: 1, data: new Uint8ClampedArray(px(20, 240, 30, 100)) };
+    expect(pickKeyColor(greenChar).hex).not.toBe('#00ff00');
+    const white = { width: 100, height: 1, data: new Uint8ClampedArray(px(250, 250, 250, 100)) };
+    expect(pickKeyColor(white).hex).toBe('#00ff00');
+    expect(String(turnaroundBody('x', 'data:,', pickKeyColor(greenChar)).prompt)).toContain('magenta');
   });
 
   it('응답의 그림과 비용을 받고 사용량에 남긴다', async () => {

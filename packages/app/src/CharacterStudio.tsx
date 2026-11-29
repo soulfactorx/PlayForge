@@ -9,11 +9,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AiReadError, CLAUDE_MODELS, loadClaudeKey, loadClaudeModel, readWithClaude, saveClaudeKey, saveClaudeModel, type ClaudeModel,
 } from './ai-claude';
-import { readWithAi } from './ai-features';
+import { readWithAi, type AiResult } from './ai-features';
 import { applyAssets, loadLibrary, loadOverrides, saveLibrary, saveOverrides } from './assets';
 import { getSample, sampleErrorText, type SampleFn } from './claude-runtime';
 import { pixelsToCanvas } from './PixelEditor';
 import { RigMode } from './RigMode';
+import { answerId, getAnswer, putAnswer } from './cache';
 import { UsageBadge } from './UsageBadge';
 import { SAMPLES, fileToImage, sampleImage } from './samples';
 import { RESOLUTION_LABELS } from './settings';
@@ -90,6 +91,8 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
   const [rememberKey, setRememberKey] = useState(() => loadClaudeKey().remember);
   const [model, setModel] = useState<ClaudeModel>(loadClaudeModel);
   const [mode, setMode] = useState<'template' | 'rig'>('template');
+  /** 저장된 AI 답을 썼을 때 (다시 묻기 버튼) */
+  const [fromCache, setFromCache] = useState(false);
   const aiCtl = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -109,9 +112,10 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
     setUnsure(f.unsure);
     setMethod('rule');
     setAiError(null);
+    setFromCache(false);
   }, [source]);
 
-  const readAi = async () => {
+  const readAi = async (force = false) => {
     if (provider === 'claude-ai' && !sample) return;
     if (provider === 'claude-key' && !apiKey.trim()) {
       setAiError('Claude API 키를 넣어 주세요.');
@@ -123,11 +127,17 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
     setAiError(null);
     try {
       if (provider === 'claude-key') saveClaudeKey(apiKey.trim(), rememberKey);
-      const r = provider === 'claude-key'
-        ? await readWithClaude(apiKey.trim(), source.image, ctl.signal, model)
-        : await readWithAi(sample!, source.image, ctl.signal);
+      // 같은 그림·같은 모델로 읽은 적이 있으면 저장된 답을 쓴다 (비용 없음)
+      const cacheId = answerId('features', provider === 'claude-key' ? model : 'claude-ai', source.image);
+      const cached = force ? undefined : await getAnswer<AiResult>(cacheId);
+      const r = cached
+        ?? (provider === 'claude-key'
+          ? await readWithClaude(apiKey.trim(), source.image, ctl.signal, model)
+          : await readWithAi(sample!, source.image, ctl.signal));
+      if (!cached) void putAnswer(cacheId, r);
+      setFromCache(Boolean(cached));
       setSpec({ ...DEFAULT_CHARACTER, ...r.spec });
-      setNotes(r.notes.length ? r.notes : ['AI가 특징을 읽었습니다']);
+      setNotes([...(cached ? ['저장된 AI 답을 썼습니다 (비용 없음)'] : []), ...(r.notes.length ? r.notes : ['AI가 특징을 읽었습니다'])]);
       setUnsure([]);
       setMethod('ai');
     } catch (e) {
@@ -289,6 +299,7 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
               </>
             )}
             {mode === 'template' ? (
+              <>
               <button
                 className="primary"
                 disabled={aiBusy || (provider === 'claude-ai' && !sample)}
@@ -296,6 +307,12 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
               >
                 {aiBusy ? 'Claude가 그림을 보는 중…' : 'AI로 특징 읽기'}
               </button>
+              {fromCache && !aiBusy && (
+                <button className="ghost" onClick={() => void readAi(true)}>
+                  AI에 다시 묻기 (새 비용)
+                </button>
+              )}
+              </>
             ) : (
               <p className="muted small">이 키와 모델로 가운데의 'AI로 관절 찾기'를 씁니다.</p>
             )}
@@ -339,6 +356,10 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
             model={model}
             name={name}
             onSave={saveAsset}
+            onLoadSource={(src) => {
+              setSource(src);
+              setName(src.name);
+            }}
             targets={REPLACE_TARGETS}
           />
         ) : (

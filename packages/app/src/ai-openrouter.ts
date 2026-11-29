@@ -14,11 +14,15 @@ const MODEL_KEY = 'playforge.openrouterModel';
 export interface ImageModel {
   id: string;
   name: string;
+  /** 모델이 받는 설정 (목록에서 받았을 때만) */
+  params?: Record<string, unknown>;
 }
 
 /** 목록을 못 받아올 때 쓰는 기본 후보 (원본 그림을 참고로 받는 모델) */
 export const FALLBACK_IMAGE_MODELS: ImageModel[] = [
   { id: 'google/gemini-2.5-flash-image', name: 'Gemini 2.5 Flash Image' },
+  { id: 'google/gemini-3.1-flash-lite-image', name: 'Gemini 3.1 Flash Lite Image' },
+  { id: 'meta/muse-image', name: 'Meta Muse Image' },
   { id: 'openai/gpt-image-1', name: 'GPT Image 1' },
   { id: 'bytedance-seed/seedream-4.5', name: 'Seedream 4.5' },
   { id: 'black-forest-labs/flux.2-pro', name: 'FLUX.2 Pro' },
@@ -78,18 +82,64 @@ export async function listImageModels(fetchImpl: typeof fetch = fetch): Promise<
       : params && typeof params === 'object' ? 'input_references' in params : true;
     const arch = m.architecture as { input_modalities?: unknown } | undefined;
     const imageIn = !Array.isArray(arch?.input_modalities) || arch!.input_modalities.includes('image');
-    if (takesImage && imageIn) out.push({ id: m.id, name: typeof m.name === 'string' ? m.name : m.id });
+    if (takesImage && imageIn) {
+      out.push({
+        id: m.id, name: typeof m.name === 'string' ? m.name : m.id,
+        ...(params && typeof params === 'object' && !Array.isArray(params) ? { params: params as Record<string, unknown> } : {}),
+      });
+    }
   }
   return out;
 }
 
-export const TURNAROUND_PROMPT = `Character turnaround sheet of the exact same character shown in the reference image.
+/** 배경색 후보: 캐릭터 색과 가장 먼 것을 고른다 (흰 옷이 흰 배경과 함께 지워지지 않게) */
+export const KEY_COLORS = [
+  { name: 'pure green', hex: '#00ff00', rgb: [0, 255, 0] },
+  { name: 'pure magenta', hex: '#ff00ff', rgb: [255, 0, 255] },
+  { name: 'pure blue', hex: '#0000ff', rgb: [0, 0, 255] },
+] as const;
+export type KeyColor = (typeof KEY_COLORS)[number];
+
+/** 참고 그림의 (배경이 아닌) 색에서 가장 멀리 떨어진 배경색 */
+export function pickKeyColor(img: RGBAImage): KeyColor {
+  const d = img.data;
+  const step = Math.max(1, Math.floor(d.length / 4 / 20000));
+  let best: KeyColor = KEY_COLORS[0];
+  let bestScore = -1;
+  for (const k of KEY_COLORS) {
+    // 이 배경색과 아주 가까운 픽셀이 얼마나 있는지 (적을수록 좋음)
+    let near = 0;
+    let n = 0;
+    for (let p = 0; p < d.length / 4; p += step) {
+      if (d[p * 4 + 3]! < 128) continue;
+      n++;
+      const dr = d[p * 4]! - k.rgb[0];
+      const dg = d[p * 4 + 1]! - k.rgb[1];
+      const db = d[p * 4 + 2]! - k.rgb[2];
+      if (dr * dr + dg * dg + db * db < 120 * 120) near++;
+    }
+    const score = n ? 1 - near / n : 1;
+    if (score > bestScore + 0.001) {
+      bestScore = score;
+      best = k;
+    }
+  }
+  return best;
+}
+
+export function turnaroundPrompt(bg: KeyColor = KEY_COLORS[0]): string {
+  return `Character turnaround sheet of the exact same character shown in the reference image.
 Draw the character four times in a single horizontal row, left to right:
-1) front view facing the viewer, 2) side view facing left, 3) back view, 4) side view facing right.
-Full body, standing, arms relaxed at the sides, all four at the same scale with feet on the same baseline.
+1) front view facing the viewer, 2) side view facing left (profile, nose pointing to the left edge), 3) back view, 4) side view facing right.
+Full body, standing straight, arms relaxed and slightly away from the body, all four at the same scale with feet on the same baseline.
 Keep the same outfit, colors, hairstyle, accessories, wings or tail as the reference.
-Plain flat white background, no floor, no shadows, no text, no labels, clear empty space between the four figures.
-Clean illustration with bold outlines and flat colors.`;
+Background: one solid flat ${bg.name} (${bg.hex}) color filling the entire image, like a chroma key screen. No gradient, no floor, no shadows, no text, no labels.
+Leave clear empty background between the four figures so they do not touch or overlap.
+Clean illustration with bold dark outlines and flat colors.`;
+}
+
+/** 예전 이름 (테스트·문서용) */
+export const TURNAROUND_PROMPT = turnaroundPrompt();
 
 export interface Turnaround {
   /** 생성된 4방향 시트 */
@@ -109,15 +159,26 @@ async function dataUrl(img: RGBAImage): Promise<string> {
 }
 
 /** 원본 그림 → 4방향 그림 요청 본문 */
-export function turnaroundBody(model: string, reference: string): Record<string, unknown> {
-  return {
+export function turnaroundBody(
+  model: string, reference: string, bg: KeyColor = KEY_COLORS[0], params?: Record<string, unknown>,
+): Record<string, unknown> {
+  const body: Record<string, unknown> = {
     model,
-    prompt: TURNAROUND_PROMPT,
+    prompt: turnaroundPrompt(bg),
     input_references: [{ type: 'image_url', image_url: { url: reference } }],
-    aspect_ratio: '16:9',
-    output_format: 'png',
     n: 1,
   };
+  // 모델이 받는 설정만 보낸다 (목록을 모르면 가로 비율만)
+  const enumOf = (k: string) => (params?.[k] as { values?: unknown } | undefined)?.values;
+  const ratios = enumOf('aspect_ratio');
+  if (!params || !Array.isArray(ratios)) body.aspect_ratio = '16:9';
+  else {
+    const r = ['16:9', '2:1', '21:9', '3:2'].find((x) => ratios.includes(x));
+    if (r) body.aspect_ratio = r;
+  }
+  const formats = enumOf('output_format');
+  if (Array.isArray(formats) && formats.includes('png')) body.output_format = 'png';
+  return body;
 }
 
 function describeStatus(status: number, detail: string): string {
@@ -132,6 +193,7 @@ function describeStatus(status: number, detail: string): string {
 /** 이미지 모델에게 4방향 그림을 그리게 한다 */
 export async function generateTurnaround(
   apiKey: string, model: string, reference: string, signal: AbortSignal, fetchImpl: typeof fetch = fetch,
+  bg: KeyColor = KEY_COLORS[0], params?: Record<string, unknown>,
 ): Promise<{ data: string; mediaType: string; cost: number; model: string }> {
   let res: Response;
   try {
@@ -142,7 +204,7 @@ export async function generateTurnaround(
         'Content-Type': 'application/json',
         'X-Title': 'PlayForge',
       },
-      body: JSON.stringify(turnaroundBody(model, reference)),
+      body: JSON.stringify(turnaroundBody(model, reference, bg, params)),
       signal,
     });
   } catch (e) {
@@ -190,11 +252,13 @@ export async function urlToImage(url: string, maxSide = 1024): Promise<RGBAImage
   return { width: d.width, height: d.height, data: d.data };
 }
 
-export async function makeTurnaround(apiKey: string, model: string, source: RGBAImage, signal: AbortSignal): Promise<Turnaround> {
-  const r = await generateTurnaround(apiKey, model, await dataUrl(source), signal);
+export async function makeTurnaround(
+  apiKey: string, model: string, source: RGBAImage, signal: AbortSignal, params?: Record<string, unknown>,
+): Promise<Turnaround> {
+  const r = await generateTurnaround(apiKey, model, await dataUrl(source), signal, fetch, pickKeyColor(source), params);
   let image: RGBAImage;
   try {
-    image = await urlToImage(r.data);
+    image = await urlToImage(r.data, 1600);
   } catch {
     throw new ImageGenError('받은 그림을 열지 못했습니다. 다시 시도해 주세요.');
   }

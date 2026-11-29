@@ -1111,3 +1111,40 @@ button.danger {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.bg-ctl {
+  display: grid;
+  gap: 4px;
+}
+.bg-ctl input[type='range'] {
+  width: 100%;
+}
+.works ul {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+  display: grid;
+  gap: 6px;
+}
+.works li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto auto;
+  gap: 6px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px;
+}
+.works li.on {
+  border-color: var(--accent, #c9a227);
+}
+.works li img {
+  width: 72px;
+  height: 40px;
+  object-fit: contain;
+  background: #fff;
+  border-radius: 4px;
+}
+.works li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
