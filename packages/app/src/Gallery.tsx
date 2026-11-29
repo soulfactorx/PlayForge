@@ -1,3 +1,4 @@
+import { ThemeToggle } from './theme';
 import { PALETTE, SPRITES, customSpriteKeys, spriteDataUrl, spriteOverrides } from '@playforge/render';
 import { useMemo, useState } from 'react';
 import { ResolutionPicker, loadResolution, saveResolution } from './settings';
@@ -10,9 +11,12 @@ export function Gallery({ onExit }: { onExit: () => void }) {
   return (
     <div className="menu">
       <header className="menu-head">
-        <button className="link" onClick={onExit}>
-          ← 처음으로
-        </button>
+        <div className="head-row">
+          <button className="link" onClick={onExit}>
+            ← 처음으로
+          </button>
+          <ThemeToggle />
+        </div>
         <h1>도트 에셋 갤러리</h1>
         <p>기본 스프라이트 {items.length}종. 룰팩의 sprite 이름으로 사용한다.</p>
         <ResolutionPicker

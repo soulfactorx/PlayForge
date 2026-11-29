@@ -1,19 +1,75 @@
 :root {
-  --bg: #14131b;
-  --panel: #1e1d28;
-  --panel-2: #272635;
-  --line: #3a3850;
-  --text: #f4f0e8;
-  --muted: #9a98a6;
-  --accent: #f2d45c;
-  --good: #62a84e;
+  /* 밝은 테마 (기본) — 어두운 테마는 아래에서 같은 이름을 다시 정의 */
+  --bg: #eef0f5;
+  --panel: #ffffff;
+  --panel-2: #eef1f6;
+  --line: #cdd3de;
+  --text: #1c1e27;
+  --muted: #4f5566;
+  --accent: #f2c94c;
+  --on-accent: #1b1a24;
+  --accent-ink: #855c00;
+  --good: #3f8a32;
+  --good-ink: #2a6e22;
   --bad: #c8403c;
+  --bad-ink: #b3261e;
+  --warn: #a65200;
+  --check-a: #dde2ea;
+  --check-b: #e9edf3;
+  /* 게임 화면 위에 뜨는 조작부는 테마와 관계없이 어둡게 */
+  --float: rgba(24, 23, 32, 0.86);
+  --float-soft: var(--float-soft);
+  --float-line: rgba(244, 240, 232, 0.3);
+  --float-ink: #f6f3ec;
+  --scrim: rgba(10, 10, 16, 0.55);
   --radius: 6px;
-  color-scheme: dark;
+  color-scheme: light;
   font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--text);
   background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #14131b;
+    --panel: #1e1d28;
+    --panel-2: #2a2938;
+    --line: #45435c;
+    --text: #f6f3ec;
+    --muted: #bcb9cb;
+    --accent: #f2d45c;
+    --on-accent: #1b1a24;
+    --accent-ink: #f5dc7a;
+    --good: #62a84e;
+    --good-ink: #93d67e;
+    --bad: #c8403c;
+    --bad-ink: #ff9d97;
+    --warn: #f3a65a;
+    --check-a: #2a2836;
+    --check-b: #33313f;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg: #14131b;
+  --panel: #1e1d28;
+  --panel-2: #2a2938;
+  --line: #45435c;
+  --text: #f6f3ec;
+  --muted: #bcb9cb;
+  --accent: #f2d45c;
+  --on-accent: #1b1a24;
+  --accent-ink: #f5dc7a;
+  --good: #62a84e;
+  --good-ink: #93d67e;
+  --bad: #c8403c;
+  --bad-ink: #ff9d97;
+  --warn: #f3a65a;
+  --check-a: #2a2836;
+  --check-b: #33313f;
+  color-scheme: dark;
 }
 
 * {
@@ -40,7 +96,7 @@ button {
   cursor: pointer;
 }
 button:hover:not(:disabled) {
-  border-color: var(--accent);
+  border-color: var(--accent-ink);
 }
 button:disabled {
   opacity: 0.4;
@@ -53,13 +109,13 @@ button.link {
   background: none;
   border: none;
   padding: 0;
-  color: var(--accent);
+  color: var(--accent-ink);
   text-align: left;
 }
 button.on {
   background: var(--accent);
-  color: #1b1a24;
-  border-color: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent-ink);
 }
 
 input,
@@ -77,7 +133,7 @@ textarea {
   color: var(--muted);
 }
 .good {
-  color: var(--good);
+  color: var(--good-ink);
 }
 
 /* ── 메뉴 ── */
@@ -150,7 +206,7 @@ textarea {
   height: 72px;
 }
 .gallery figcaption {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -189,7 +245,7 @@ textarea {
   min-width: 72px;
 }
 .stat span {
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
 }
 .stat b {
@@ -222,7 +278,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 .res-picker select {
@@ -242,7 +298,7 @@ textarea {
   height: 40px;
   padding: 0;
   font-size: 20px;
-  background: rgba(30, 29, 40, 0.85);
+  background: var(--float);
 }
 .dpad {
   position: absolute;
@@ -251,8 +307,8 @@ textarea {
   width: 148px;
   height: 148px;
   border-radius: 50%;
-  background: rgba(20, 19, 27, 0.55);
-  border: 2px solid rgba(244, 240, 232, 0.25);
+  background: var(--float-soft);
+  border: 2px solid var(--float-line);
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -268,41 +324,41 @@ textarea {
 .dpad .arrow.up {
   left: 58px;
   top: 8px;
-  border-bottom: 22px solid var(--text);
+  border-bottom: 22px solid var(--float-ink);
   border-top-width: 0;
 }
 .dpad .arrow.down {
   left: 58px;
   bottom: 8px;
-  border-top: 22px solid var(--text);
+  border-top: 22px solid var(--float-ink);
   border-bottom-width: 0;
 }
 .dpad .arrow.left {
   top: 58px;
   left: 8px;
-  border-right: 22px solid var(--text);
+  border-right: 22px solid var(--float-ink);
   border-left-width: 0;
 }
 .dpad .arrow.right {
   top: 58px;
   right: 8px;
-  border-left: 22px solid var(--text);
+  border-left: 22px solid var(--float-ink);
   border-right-width: 0;
 }
 .dpad .arrow.up.on {
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--accent-ink);
   opacity: 1;
 }
 .dpad .arrow.down.on {
-  border-top-color: var(--accent);
+  border-top-color: var(--accent-ink);
   opacity: 1;
 }
 .dpad .arrow.left.on {
-  border-right-color: var(--accent);
+  border-right-color: var(--accent-ink);
   opacity: 1;
 }
 .dpad .arrow.right.on {
-  border-left-color: var(--accent);
+  border-left-color: var(--accent-ink);
   opacity: 1;
 }
 .quick {
@@ -318,14 +374,14 @@ textarea {
 .quick button {
   min-height: 40px;
   min-width: 76px;
-  background: rgba(30, 29, 40, 0.85);
+  background: var(--float);
   font-size: 13px;
 }
 .hint {
   position: absolute;
   left: 12px;
   bottom: 12px;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--float);
   padding: 4px 10px;
   border-radius: var(--radius);
   font-size: 12px;
@@ -345,7 +401,7 @@ textarea {
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgba(10, 10, 16, 0.6);
+  background: var(--scrim);
 }
 .card {
   background: var(--panel);
@@ -356,7 +412,7 @@ textarea {
   max-width: 90%;
 }
 .card.win {
-  border-color: var(--accent);
+  border-color: var(--accent-ink);
 }
 .card.lose {
   border-color: var(--bad);
@@ -463,7 +519,7 @@ textarea {
 }
 .action label {
   display: grid;
-  font-size: 11px;
+  font-size: 13px;
   color: var(--muted);
 }
 .action input[type='number'] {
@@ -481,10 +537,10 @@ textarea {
   font-size: 13px;
 }
 .log .warn {
-  color: #e8903a;
+  color: var(--warn);
 }
 .log .system {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 .entity-list {
   list-style: none;
@@ -506,12 +562,12 @@ textarea {
   margin-top: 8px;
 }
 .diags {
-  color: #f08a86;
+  color: var(--bad-ink);
   padding-left: 18px;
   font-size: 12px;
 }
 .diags code {
-  color: var(--accent);
+  color: var(--accent-ink);
 }
 
 @media (max-width: 760px) {
@@ -553,15 +609,15 @@ textarea {
   font-size: 12px;
 }
 .bad {
-  color: #f08a86;
+  color: var(--bad-ink);
 }
 button.primary {
   background: var(--accent);
-  color: #1b1a24;
-  border-color: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent-ink);
 }
 button.danger {
-  color: #f08a86;
+  color: var(--bad-ink);
 }
 .tools-row {
   display: grid;
@@ -607,7 +663,7 @@ button.danger {
   letter-spacing: 0.5px;
 }
 .drop {
-  background: repeating-conic-gradient(#2a2836 0% 25%, #33313f 0% 50%) 0 0 / 16px 16px;
+  background: repeating-conic-gradient(var(--check-a) 0% 25%, var(--check-b) 0% 50%) 0 0 / 16px 16px;
   border: 1px dashed var(--line);
   border-radius: 8px;
   display: grid;
@@ -637,7 +693,7 @@ button.danger {
 .pixel-editor {
   width: min(384px, 100%);
   height: auto;
-  background: repeating-conic-gradient(#2a2836 0% 25%, #33313f 0% 50%) 0 0 / 12px 12px;
+  background: repeating-conic-gradient(var(--check-a) 0% 25%, var(--check-b) 0% 50%) 0 0 / 12px 12px;
   image-rendering: pixelated;
   border: 1px solid var(--line);
   border-radius: 4px;
@@ -652,7 +708,7 @@ button.danger {
 .anim-preview {
   width: 96px;
   height: 96px;
-  background: repeating-conic-gradient(#2a2836 0% 25%, #33313f 0% 50%) 0 0 / 8px 8px;
+  background: repeating-conic-gradient(var(--check-a) 0% 25%, var(--check-b) 0% 50%) 0 0 / 8px 8px;
   image-rendering: pixelated;
   border: 1px solid var(--line);
   border-radius: 4px;
@@ -675,7 +731,7 @@ button.danger {
   border: 2px solid var(--line);
 }
 .swatch.on {
-  border-color: var(--accent);
+  border-color: var(--accent-ink);
   box-shadow: 0 0 0 2px var(--bg) inset;
 }
 .form {
@@ -700,7 +756,7 @@ button.danger {
   width: 100%;
   height: 140px;
   font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 11px;
+  font-size: 12px;
 }
 .tiles-view {
   display: grid;
@@ -754,8 +810,8 @@ button.danger {
   font-size: 13px;
 }
 .lib-grid code {
-  font-size: 11px;
-  color: var(--accent);
+  font-size: 12px;
+  color: var(--accent-ink);
   overflow-wrap: anywhere;
 }
 .lib-grid label {
@@ -818,16 +874,16 @@ button.danger {
   max-width: 160px;
   aspect-ratio: 1;
   height: auto;
-  background: repeating-conic-gradient(#2a2836 0% 25%, #33313f 0% 50%) 0 0 / 16px 16px;
+  background: repeating-conic-gradient(var(--check-a) 0% 25%, var(--check-b) 0% 50%) 0 0 / 16px 16px;
   border: 1px solid var(--line);
   border-radius: 6px;
 }
 .char-preview figcaption {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 .sub {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   margin: 6px 0 0;
 }
@@ -837,7 +893,7 @@ button.danger {
   gap: 6px;
 }
 .notes h3 {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   margin: 6px 0 4px;
 }
@@ -857,7 +913,7 @@ button.danger {
   margin: 0;
 }
 .parts legend {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   padding: 0 4px;
 }
@@ -920,4 +976,69 @@ button.danger {
   .studio .ws-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* 게임 화면 위 조작부: 어두운 바탕 + 밝은 글씨 (테마 무관) */
+.zoom-ctl button,
+.quick button,
+.hint {
+  color: var(--float-ink);
+  border-color: var(--float-line);
+}
+.dpad .arrow.up {
+  border-bottom-color: var(--float-ink);
+}
+.dpad .arrow.down {
+  border-top-color: var(--float-ink);
+}
+.dpad .arrow.left {
+  border-right-color: var(--float-ink);
+}
+.dpad .arrow.right {
+  border-left-color: var(--float-ink);
+}
+.dpad .arrow.up.on {
+  border-bottom-color: var(--accent);
+}
+.dpad .arrow.down.on {
+  border-top-color: var(--accent);
+}
+.dpad .arrow.left.on {
+  border-right-color: var(--accent);
+}
+.dpad .arrow.right.on {
+  border-left-color: var(--accent);
+}
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.head-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.pick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 8px;
+}
+.pick {
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.pick select {
+  width: 100%;
+  color: var(--text);
+}
+.ai-box {
+  display: grid;
+  gap: 6px;
 }

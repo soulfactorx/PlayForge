@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ANIMS, DIRECTIONS, EARS, HAIR_STYLES, HATS, ITEMS, OUTFITS, TAILS, WINGS, EYES,
+  GENDERS, BODIES, BROWS, NOSES, MOUTHS, BEARDS, GLASSES,
   buildCharacter, characterSprite, randomCharacter, type CharacterSpec,
 } from '../src/index.js';
 
@@ -42,6 +43,8 @@ describe('캐릭터 틀 라이브러리', () => {
     const groups: [keyof CharacterSpec, object][] = [
       ['hairStyle', HAIR_STYLES], ['hat', HATS], ['ears', EARS], ['outfit', OUTFITS],
       ['item', ITEMS], ['wings', WINGS], ['tail', TAILS], ['eyeStyle', EYES],
+      ['gender', GENDERS], ['body', BODIES], ['brows', BROWS], ['nose', NOSES], ['mouth', MOUTHS],
+      ['beard', BEARDS], ['glasses', GLASSES],
     ];
     for (const [k, opts] of groups) {
       const seen = new Set<string>();
@@ -60,6 +63,14 @@ describe('캐릭터 틀 라이브러리', () => {
     expect(width(buildCharacter({ wings: 'angel' }).anims['idle_down']![0]!)).toBeGreaterThan(width(plain) + 6);
     expect(width(buildCharacter({ tail: 'cat' }).anims['idle_left']![0]!))
       .toBeGreaterThan(width(buildCharacter({}).anims['idle_left']![0]!));
+  });
+
+  it('체형: 어린이는 작고, 건장한 체형은 넓다', () => {
+    const f = (body: string) => buildCharacter({ body } as Partial<CharacterSpec>).anims['idle_down']![0]!;
+    const top = (x: Uint8Array) => [...Array(32).keys()].find((y) => x.slice(y * 32, y * 32 + 32).some(Boolean))!;
+    expect(top(f('child'))).toBeGreaterThan(top(f('normal')));
+    expect(width(f('sturdy'))).toBeGreaterThanOrEqual(width(f('normal')));
+    expect(solid(f('sturdy'))).toBeGreaterThan(solid(f('slim')));
   });
 
   it('걷기 프레임은 서로 다르다 (실제로 움직인다)', () => {

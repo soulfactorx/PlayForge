@@ -6,6 +6,7 @@ import { fmt, timeText } from './format';
 import type { PackEntry } from './packs';
 import { ResolutionPicker, loadResolution, saveResolution } from './settings';
 import { SidePanel } from './SidePanel';
+import { ThemeToggle } from './theme';
 
 const SPEEDS = [0, 1, 2, 4, 8] as const;
 type Dir = [number, number];
@@ -304,6 +305,7 @@ export function Game({ rulepack, scenario, onExit }: Props) {
         </div>
         <div className="file">
           <ResolutionPicker value={res} onChange={setRes} />
+          <ThemeToggle />
           <button onClick={save}>저장</button>
           <button onClick={load}>불러오기</button>
         </div>

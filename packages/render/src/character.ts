@@ -12,9 +12,17 @@ import { mix, ramp, type Ramp } from './color.js';
 // ─── 부위 목록 ─────────────────────────────────────────────────────────
 
 export const HAIR_STYLES = {
-  short: '짧은 머리', spiky: '삐죽 머리', bob: '단발', long: '긴 생머리', ponytail: '포니테일',
-  twintails: '양갈래', bun: '똥머리', buzz: '까까머리', bald: '대머리',
+  short: '짧은 머리', sidepart: '옆 가르마', spiky: '삐죽 머리', curly: '곱슬', mohawk: '모히칸', bob: '단발',
+  long: '긴 생머리', ponytail: '포니테일', braid: '한 갈래 땋은 머리', twintails: '양갈래', bun: '똥머리',
+  buzz: '까까머리', bald: '대머리',
 } as const;
+export const GENDERS = { neutral: '구분 없음', male: '남성', female: '여성' } as const;
+export const BODIES = { normal: '보통', slim: '마른', sturdy: '건장한', child: '어린이' } as const;
+export const BROWS = { thin: '얇은 눈썹', thick: '짙은 눈썹', angry: '치켜뜬 눈썹', worried: '처진 눈썹', none: '없음' } as const;
+export const NOSES = { none: '없음', dot: '점', line: '콧대' } as const;
+export const MOUTHS = { neutral: '기본', smile: '미소', grin: '활짝 (이)', open: '벌린 입', cat: '고양이 입', frown: '시무룩' } as const;
+export const BEARDS = { none: '없음', mustache: '콧수염', beard: '턱수염', stubble: '수염 자국' } as const;
+export const GLASSES = { none: '없음', round: '동그란 안경', square: '네모 안경', shades: '선글라스' } as const;
 export const HATS = {
   none: '없음', wizard: '고깔모자', crown: '왕관', helmet: '기사 투구', viking: '뿔 투구', straw: '밀짚모자',
   cap: '모자 (챙)', beret: '베레모', bandana: '두건', hood: '후드',
@@ -31,7 +39,9 @@ export const ITEMS = {
 } as const;
 export const WINGS = { none: '없음', angel: '천사 날개', bat: '박쥐 날개', fairy: '요정 날개', dragon: '용 날개' } as const;
 export const TAILS = { none: '없음', cat: '고양이 꼬리', fox: '여우 꼬리', devil: '악마 꼬리', lizard: '용 꼬리', bunny: '토끼 꼬리' } as const;
-export const EYES = { shine: '반짝 눈', dot: '점 눈', happy: '웃는 눈', sleepy: '졸린 눈' } as const;
+export const EYES = {
+  shine: '반짝 눈', round: '큰 눈', sharp: '날카로운 눈', dot: '점 눈', happy: '웃는 눈', sleepy: '졸린 눈',
+} as const;
 
 export type HairStyle = keyof typeof HAIR_STYLES;
 export type Hat = keyof typeof HATS;
@@ -41,8 +51,23 @@ export type Item = keyof typeof ITEMS;
 export type Wings = keyof typeof WINGS;
 export type Tail = keyof typeof TAILS;
 export type EyeStyle = keyof typeof EYES;
+export type Gender = keyof typeof GENDERS;
+export type Body = keyof typeof BODIES;
+export type Brows = keyof typeof BROWS;
+export type Nose = keyof typeof NOSES;
+export type Mouth = keyof typeof MOUTHS;
+export type Beard = keyof typeof BEARDS;
+export type Glasses = keyof typeof GLASSES;
 
 export interface CharacterSpec {
+  /** 성별: 여성은 속눈썹과 잘록한 허리, 남성은 넓은 어깨 */
+  gender: Gender;
+  body: Body;
+  brows: Brows;
+  nose: Nose;
+  mouth: Mouth;
+  beard: Beard;
+  glasses: Glasses;
   skin: string;
   hair: string;
   hairStyle: HairStyle;
@@ -73,6 +98,7 @@ export interface CharacterSpec {
 }
 
 export const DEFAULT_CHARACTER: CharacterSpec = {
+  gender: 'neutral', body: 'normal', brows: 'thin', nose: 'none', mouth: 'neutral', beard: 'none', glasses: 'none',
   skin: '#f2c79a', hair: '#6b4a32', hairStyle: 'short', eyes: '#2a2233', eyeStyle: 'shine', blush: true,
   hat: 'none', hatColor: '#c8403c', ears: 'none', earColor: '#6b4a32',
   outfit: 'tunic', outfitColor: '#3e6ec8', accent: '#f2d45c', pants: '#55536a', shoes: '#6b4a32', boots: false,
@@ -261,6 +287,43 @@ const POSES: Record<AnimName, Pose[]> = {
   ],
 };
 
+// ─── 체형 ──────────────────────────────────────────────────────────────
+
+/** 체형별 몸 치수 (32px 기준). 머리 크기는 같고 몸통·팔·다리가 달라진다 */
+interface Geo {
+  /** 정면 몸통 x 범위 */
+  tx0: number;
+  tx1: number;
+  /** 옆모습 몸통 x 범위 */
+  sx0: number;
+  sx1: number;
+  /** 정면 어깨(팔 시작) x */
+  armL: number;
+  armR: number;
+  /** 정면 다리 시작 x와 폭 */
+  legL: number;
+  legR: number;
+  legW: number;
+  /** 머리를 아래로 (어린이) */
+  headDy: number;
+  /** 몸통 위쪽을 아래로 (어린이: 몸통이 짧다) */
+  bodyDy: number;
+}
+
+function geometry(s: CharacterSpec): Geo {
+  const g: Geo = { tx0: 11, tx1: 20, sx0: 12, sx1: 19, armL: 9.7, armR: 21.3, legL: 12, legR: 17, legW: 3, headDy: 0, bodyDy: 0 };
+  switch (s.body) {
+    case 'slim':
+      return { ...g, tx0: 12, tx1: 19, sx0: 13, sx1: 18, armL: 10.7, armR: 20.3, legL: 13, legR: 17, legW: 2 };
+    case 'sturdy':
+      return { ...g, tx0: 10, tx1: 21, sx0: 11, sx1: 20, armL: 8.6, armR: 22.4, legL: 11, legR: 17, legW: 4 };
+    case 'child':
+      return { ...g, tx0: 12, tx1: 19, sx0: 13, sx1: 18, armL: 10.6, armR: 20.4, legL: 12, legR: 17, legW: 3, headDy: 2, bodyDy: 3 };
+    default:
+      return g;
+  }
+}
+
 // ─── 부위 그리기 ───────────────────────────────────────────────────────
 
 type View = 'down' | 'up' | 'side';
@@ -272,13 +335,16 @@ interface Ctx {
   pose: Pose;
   /** 머리 중심 x */
   cx: number;
+  /** 머리 위아래 위치 (자세 + 체형) */
+  hb: number;
+  g: Geo;
 }
 
-const head = (c: Ctx) => ellipse(c.cx, 10.5 + c.pose.by, c.v === 'side' ? 7.3 : 7.6, 7.2);
+const head = (c: Ctx) => ellipse(c.cx, 10.5 + c.hb, c.v === 'side' ? 7.3 : 7.6, 7.2);
 
 function hairMasks(c: Ctx): { front: Mask; back: Mask } {
-  const { s, v, pose, cx } = c;
-  const by = pose.by;
+  const { s, v, cx } = c;
+  const by = c.hb;
   const H = head(c);
   const none = new Uint8Array(S * S);
   if (s.hairStyle === 'bald') return { front: none, back: none };
@@ -291,6 +357,9 @@ function hairMasks(c: Ctx): { front: Mask; back: Mask } {
     if (s.hairStyle === 'twintails') back.push(ellipse(5.5, 14 + by, 2.3, 6), ellipse(25.5, 14 + by, 2.3, 6));
     if (s.hairStyle === 'bun') m = or(m, ellipse(cx, 2.5 + by, 3, 2.5));
     if (s.hairStyle === 'spiky') m = or(m, spikes(cx, by));
+    if (s.hairStyle === 'curly') m = or(m, curls(cx, by, 'up'));
+    if (s.hairStyle === 'mohawk') m = or(and(H, where((x, y) => y < 9 + by && x >= 13 && x <= 18)), rect(14, 0 + by, 17, 8 + by));
+    if (s.hairStyle === 'braid') m = or(m, braid([[15.5, 12 + by], [15.5, 18 + by], [16, 24 + by]]));
     return { front: m, back: or(...back, none) };
   }
   if (v === 'down') {
@@ -319,6 +388,19 @@ function hairMasks(c: Ctx): { front: Mask; back: Mask } {
         break;
       case 'buzz':
         front = and(H, where((_x, y) => y < 7 + by));
+        break;
+      case 'curly':
+        front = or(front, curls(cx, by, 'down'));
+        break;
+      case 'mohawk':
+        front = or(and(H, where((_x, y) => y < 6 + by)), rect(14, 0 + by, 17, 6 + by));
+        break;
+      case 'sidepart':
+        // 한쪽으로 쓸어 넘긴 앞머리: 화면 왼쪽 눈썹 위까지 덮는다
+        front = or(top, sides, and(H, poly([[7, 8 + by], [17, 8 + by], [8, 11 + by]])));
+        break;
+      case 'braid':
+        front = or(front, braid([[10.5, 13 + by], [10, 19 + by], [11, 25 + by]]));
         break;
       default:
         break;
@@ -354,10 +436,47 @@ function hairMasks(c: Ctx): { front: Mask; back: Mask } {
     case 'buzz':
       front = and(H, where((x, y) => y < 7 + by || (x >= 17 && y < 11 + by)));
       break;
+    case 'curly':
+      front = or(front, curls(cx + 1, by, 'side'));
+      break;
+    case 'mohawk':
+      front = or(and(H, where((x, y) => y < 6 + by || (x >= 17 && y < 9 + by))), stroke([[10, 3 + by], [15, 0.5 + by], [21, 2.5 + by]], 3));
+      break;
+    case 'braid':
+      back.push(braid([[20, 12 + by], [21, 18 + by], [20.5, 24 + by]]));
+      break;
     default:
       break;
   }
   return { front, back: or(...back, none) };
+}
+
+/** 머리 둘레의 작은 곱슬 덩어리 */
+function curls(cx: number, by: number, view: 'down' | 'up' | 'side'): Mask {
+  const ms: Mask[] = [];
+  const from = view === 'side' ? -200 : -195;
+  const to = view === 'side' ? 40 : 15;
+  for (let a = from; a <= to; a += 22) {
+    const r = (a * Math.PI) / 180;
+    const x = cx + Math.cos(r) * 7.8;
+    const y = 10.5 + by + Math.sin(r) * 7.4;
+    if (view !== 'up' && y > 13 + by && (view === 'down' || x < cx)) continue;
+    ms.push(ellipse(x, y, 2.1, 2.1));
+  }
+  return or(...ms);
+}
+
+/** 땋은 머리 한 갈래 (마디가 보이게) */
+function braid(pts: Pt[]): Mask {
+  const ms: Mask[] = [stroke(pts, 2.6)];
+  for (let t = 0.15; t <= 1; t += 0.28) {
+    const i = Math.min(pts.length - 2, Math.floor(t * (pts.length - 1)));
+    const f = t * (pts.length - 1) - i;
+    const [ax, ay] = pts[i]!;
+    const [bx, bby] = pts[i + 1]!;
+    ms.push(ellipse(ax + (bx - ax) * f, ay + (bby - ay) * f, 1.9, 1.5));
+  }
+  return or(...ms);
 }
 
 function spikes(cx: number, by: number): Mask {
@@ -365,16 +484,32 @@ function spikes(cx: number, by: number): Mask {
 }
 
 function drawFace(c: Ctx): void {
-  const { p, s, v, pose } = c;
+  const { p, s, v } = c;
   if (v === 'up') return;
-  const y = 11 + pose.by;
-  const eyesAt: number[] = v === 'down' ? [12, 18] : [9];
+  const y = 11 + c.hb;
+  const front = v === 'down';
+  const eyesAt: number[] = front ? [12, 18] : [9];
   const er = ramp(s.eyes);
-  for (const x of eyesAt) {
+  const sk = ramp(s.skin);
+  const browC = ramp(s.hair).dark;
+  eyesAt.forEach((x, i) => {
+    // i: 0 = 화면 왼쪽 눈, 1 = 오른쪽 눈. 옆모습은 하나뿐
+    const outer = front ? (i === 0 ? x - 1 : x + 2) : x - 1;
+    const inner = front ? (i === 0 ? x + 1 : x) : x + 1;
     switch (s.eyeStyle) {
       case 'shine':
         p.set(x, y, er.base);
         p.set(x + 1, y, '#ffffff');
+        p.set(x, y + 1, er.dark);
+        p.set(x + 1, y + 1, er.base);
+        break;
+      case 'round':
+        for (const [dx, dy] of [[0, -1], [1, -1], [0, 0], [1, 0], [0, 1], [1, 1]] as const) p.set(x + dx, y + dy, dy < 0 ? er.dark : er.base);
+        p.set(x + 1, y - 1, '#ffffff');
+        p.set(x, y + 1, er.light);
+        break;
+      case 'sharp':
+        p.set(inner, y, er.dark);
         p.set(x, y + 1, er.dark);
         p.set(x + 1, y + 1, er.base);
         break;
@@ -392,23 +527,172 @@ function drawFace(c: Ctx): void {
         p.set(x + 1, y + 1, er.dark);
         break;
     }
+    // 속눈썹 (여성)
+    if (s.gender === 'female' && s.eyeStyle !== 'happy' && s.eyeStyle !== 'sleepy') p.set(outer, y - (s.eyeStyle === 'round' ? 1 : 0), er.dark);
+    // 눈썹
+    const by = s.eyeStyle === 'round' ? y - 2 : y - 1;
+    switch (s.brows) {
+      case 'thin':
+        p.set(x, by, browC);
+        p.set(x + 1, by, browC);
+        break;
+      case 'thick':
+        p.set(x - (front && i === 1 ? 0 : 1), by, browC);
+        p.set(x, by, browC);
+        p.set(x + 1, by, browC);
+        p.set(x + (front && i === 1 ? 2 : 1), by, browC);
+        break;
+      case 'angry':
+        p.set(outer === x - 1 ? x : x + 1, by - 1, browC);
+        p.set(inner, by, browC);
+        break;
+      case 'worried':
+        p.set(inner, by - 1, browC);
+        p.set(outer === x - 1 ? x : x + 1, by, browC);
+        break;
+      case 'none':
+        break;
+    }
     if (s.blush) {
       p.set(x - 1, y + 3, mix(s.skin, PINK, 0.55));
       p.set(x, y + 3, mix(s.skin, PINK, 0.55));
     }
+  });
+
+  // 코
+  if (front) {
+    if (s.nose === 'dot') p.set(15, y + 2, sk.dark);
+    if (s.nose === 'line') {
+      p.set(16, y + 1, sk.shade);
+      p.set(16, y + 2, sk.dark);
+    }
+  } else if (s.nose !== 'none') {
+    p.set(7, y + 2, s.skin);
+    p.set(7, y + 3, sk.shade);
   }
-  const sk = ramp(s.skin);
+
+  // 입
+  const m = y + 4;
+  const lip = mix(s.skin, '#8a2f3c', 0.65);
+  const mx = front ? 15 : 8;
+  switch (s.mouth) {
+    case 'neutral':
+      p.set(mx, m, sk.dark);
+      if (front) p.set(mx + 1, m, sk.dark);
+      break;
+    case 'smile':
+      if (front) {
+        p.set(14, m - 1, lip);
+        p.set(15, m, lip);
+        p.set(16, m, lip);
+        p.set(17, m - 1, lip);
+      } else {
+        p.set(mx, m, lip);
+        p.set(mx + 1, m - 1, lip);
+      }
+      break;
+    case 'grin':
+      if (front) {
+        for (const x of [14, 15, 16, 17]) p.set(x, m, x === 14 || x === 17 ? lip : '#ffffff');
+        p.set(15, m + 1, lip);
+        p.set(16, m + 1, lip);
+      } else {
+        p.set(mx, m, '#ffffff');
+        p.set(mx + 1, m, lip);
+      }
+      break;
+    case 'open':
+      if (front) {
+        p.set(15, m, '#5a1f2a');
+        p.set(16, m, '#5a1f2a');
+        p.set(15, m + 1, PINK);
+        p.set(16, m + 1, '#5a1f2a');
+      } else {
+        p.set(mx, m, '#5a1f2a');
+        p.set(mx, m + 1, PINK);
+      }
+      break;
+    case 'cat':
+      if (front) {
+        p.set(14, m, lip);
+        p.set(15, m + 1, lip);
+        p.set(16, m + 1, lip);
+        p.set(17, m, lip);
+        p.set(15, m, lip);
+      } else {
+        p.set(mx, m, lip);
+        p.set(mx + 1, m + 1, lip);
+      }
+      break;
+    case 'frown':
+      if (front) {
+        p.set(14, m + 1, lip);
+        p.set(15, m, lip);
+        p.set(16, m, lip);
+        p.set(17, m + 1, lip);
+      } else {
+        p.set(mx, m + 1, lip);
+        p.set(mx + 1, m, lip);
+      }
+      break;
+  }
+}
+
+/** 수염 (얼굴 위, 머리카락 아래 단계에서 그린다) */
+function drawBeard(c: Ctx): void {
+  const { p, s, v } = c;
+  if (s.beard === 'none' || v === 'up') return;
+  const y = 11 + c.hb;
+  const m = y + 4;
+  const hr = ramp(s.hair);
+  const front = v === 'down';
+  if (s.beard === 'mustache') {
+    const xs = front ? [13, 14, 15, 16, 17, 18] : [7, 8, 9, 10];
+    for (const x of xs) p.set(x, m - 1, x === xs[0] || x === xs[xs.length - 1] ? hr.shade : hr.base);
+    return;
+  }
+  if (s.beard === 'stubble') {
+    // 턱 둘레에만 옅게 (뺨까지 덮지 않게)
+    const chin = and(ellipse(front ? c.cx : c.cx - 2.5, 16.5 + c.hb, front ? 4.6 : 3.6, 2.2), where((x, yy) => (x + yy) % 2 === 0 && yy >= 15 + c.hb));
+    p.fill(and(chin, head(c)), mix(s.skin, s.hair, 0.35), 'flat');
+    return;
+  }
+  // 턱수염: 턱을 감싸고 입은 남긴다
+  const chin = and(ellipse(front ? c.cx : c.cx - 1.5, 15.2 + c.hb, front ? 6.6 : 5.6, 3.4), where((_x, yy) => yy >= 13 + c.hb));
+  p.fill(and(chin, head(c)), s.hair, 'soft');
+  p.set(front ? 15 : 8, m, '#5a1f2a');
+  if (front) p.set(16, m, '#5a1f2a');
+}
+
+/** 안경 */
+function drawGlasses(c: Ctx): void {
+  const { p, s, v } = c;
+  if (s.glasses === 'none' || v === 'up') return;
+  const y = 11 + c.hb;
+  const frame = '#2a2233';
+  const eyes = v === 'down' ? [12, 18] : [9];
+  for (const x of eyes) {
+    if (s.glasses === 'shades') {
+      for (let xx = x - 1; xx <= x + 2; xx++) for (let yy = y; yy <= y + 1; yy++) p.set(xx, yy, '#1e1a28');
+      p.set(x, y, '#5a6a8a');
+      continue;
+    }
+    const ring: [number, number][] = s.glasses === 'round'
+      ? [[x, y - 1], [x + 1, y - 1], [x - 1, y], [x + 2, y], [x - 1, y + 1], [x + 2, y + 1], [x, y + 2], [x + 1, y + 2]]
+      : [[x - 1, y - 1], [x, y - 1], [x + 1, y - 1], [x + 2, y - 1], [x - 1, y], [x + 2, y], [x - 1, y + 1], [x + 2, y + 1], [x - 1, y + 2], [x, y + 2], [x + 1, y + 2], [x + 2, y + 2]];
+    for (const [xx, yy] of ring) p.set(xx, yy, frame);
+  }
   if (v === 'down') {
-    p.set(15, y + 4, sk.dark);
-    p.set(16, y + 4, sk.dark);
+    p.set(15, y, frame);
+    p.set(16, y, frame);
   } else {
-    p.set(8, y + 4, sk.dark);
+    for (let x = 11; x <= 14; x++) p.set(x, y, frame);
   }
 }
 
 function drawEars(c: Ctx, layer: 'side' | 'top'): void {
-  const { p, s, v, pose, cx } = c;
-  const by = pose.by;
+  const { p, s, v, cx } = c;
+  const by = c.hb;
   if (s.ears === 'elf' && layer === 'side') {
     if (v === 'side') p.fill(poly([[15, 10 + by], [17.5, 13.5 + by], [20, 7 + by]]), s.skin);
     else {
@@ -441,8 +725,8 @@ function drawEars(c: Ctx, layer: 'side' | 'top'): void {
 }
 
 function drawHat(c: Ctx): void {
-  const { p, s, v, pose } = c;
-  const by = pose.by;
+  const { p, s, v } = c;
+  const by = c.hb;
   const cx = c.cx;
   const hc = s.hatColor;
   const side = v === 'side';
@@ -617,13 +901,13 @@ function drawCape(c: Ctx, over: boolean): void {
 }
 
 function legs(c: Ctx): void {
-  const { p, s, v, pose } = c;
+  const { p, s, v, pose, g } = c;
   if (s.outfit === 'robe') {
     // 로브는 다리를 덮고 신발 끝만 보인다
     if (v === 'side') p.fill(rect(10 + Math.min(0, pose.stride), 30, 14 + Math.min(0, pose.stride), 30), s.shoes, 'soft');
     else {
-      p.fill(rect(10, 30, 14, 30), s.shoes, 'soft');
-      p.fill(rect(17, 30, 21, 30), s.shoes, 'soft');
+      p.fill(rect(g.legL - 2, 30, g.legL + g.legW - 1, 30), s.shoes, 'soft');
+      p.fill(rect(g.legR, 30, g.legR + g.legW + 1, 30), s.shoes, 'soft');
     }
     return;
   }
@@ -632,42 +916,51 @@ function legs(c: Ctx): void {
   const bootTop = s.boots ? 27 : 29;
   if (v === 'side') {
     // 보폭 + 지나가는 다리 들기 (가까운 다리 = liftL, 먼 다리 = liftR)
+    const w = g.legW - 1;
     const legAt = (dx: number, far: boolean, lift: number) => {
       const x0 = 13 + dx;
       const mode: Shading = far ? 'far' : 'volume';
-      p.fill(rect(x0, top, x0 + 2, 28 - lift), pantsColor, mode);
-      p.fill(or(rect(x0 - 1, 29 - lift, x0 + 2, 30 - lift), rect(x0, bootTop - lift, x0 + 2, 30 - lift)), s.shoes, mode);
+      p.fill(rect(x0, top, x0 + w, 28 - lift), pantsColor, mode);
+      p.fill(or(rect(x0 - 1, 29 - lift, x0 + w, 30 - lift), rect(x0, bootTop - lift, x0 + w, 30 - lift)), s.shoes, mode);
     };
     legAt(1 - pose.stride, true, Math.min(1, pose.liftR));
     legAt(pose.stride, false, Math.min(1, pose.liftL));
     return;
   }
+  const w = g.legW - 1;
   const leg = (x0: number, lift: number) => {
-    p.fill(rect(x0, top, x0 + 2, 28 - lift), pantsColor);
-    p.fill(or(rect(x0 - (x0 < 15 ? 1 : 0), 29 - lift, x0 + 2 + (x0 < 15 ? 0 : 1), 30 - lift), rect(x0, bootTop - lift, x0 + 2, 30 - lift)), s.shoes);
+    p.fill(rect(x0, top, x0 + w, 28 - lift), pantsColor);
+    p.fill(or(rect(x0 - (x0 < 15 ? 1 : 0), 29 - lift, x0 + w + (x0 < 15 ? 0 : 1), 30 - lift), rect(x0, bootTop - lift, x0 + w, 30 - lift)), s.shoes);
   };
-  leg(12, pose.liftL);
-  leg(17, pose.liftR);
+  leg(g.legL, pose.liftL);
+  leg(g.legR, pose.liftR);
 }
 
 function torso(c: Ctx): void {
-  const { p, s, v, pose } = c;
-  const by = pose.by;
+  const { p, s, v, pose, g } = c;
+  // 어린이는 몸통 위쪽이 내려와 짧다 (아래 끝 24는 같음)
+  const by = pose.by + g.bodyDy;
   const oc = s.outfitColor;
   const side = v === 'side';
-  const x0 = side ? 12 : 11;
-  const x1 = side ? 19 : 20;
-  const body = minus(rect(x0, 17 + by, x1, 24), or(rect(x0, 17 + by, x0, 17 + by), rect(x1, 17 + by, x1, 17 + by)));
+  const x0 = side ? g.sx0 : g.tx0;
+  const x1 = side ? g.sx1 : g.tx1;
+  let body = rect(x0, 17 + by, x1, 24);
+  // 남성은 어깨가 각지고, 그 외에는 어깨 모서리를 둥글게
+  if (s.gender !== 'male') body = minus(body, or(rect(x0, 17 + by, x0, 17 + by), rect(x1, 17 + by, x1, 17 + by)));
+  // 여성은 허리가 잘록하다 (갑옷·로브·코트는 제외)
+  if (s.gender === 'female' && !side && (s.outfit === 'tunic' || s.outfit === 'apron' || s.outfit === 'dress')) {
+    body = minus(body, or(rect(x0, 20 + by, x0, 21 + by), rect(x1, 20 + by, x1, 21 + by)));
+  }
   switch (s.outfit) {
     case 'robe': {
-      const skirt = side ? poly([[12, 21 + by], [20, 21 + by], [22, 30], [10, 30]]) : poly([[11, 21 + by], [21, 21 + by], [23.5, 30], [7.5, 30]]);
+      const skirt = side ? poly([[x0, 21 + by], [x1 + 1, 21 + by], [x1 + 3, 30], [x0 - 2, 30]]) : poly([[x0, 21 + by], [x1 + 1, 21 + by], [x1 + 3.5, 30], [x0 - 3.5, 30]]);
       p.fill(or(body, skirt), oc);
       p.fill(and(or(body, skirt), where((_x, y) => y === 22 + by)), s.accent, 'flat');
       if (!side && v === 'down') p.fill(rect(15, 23 + by, 16, 29), ramp(oc).shade, 'flat');
       break;
     }
     case 'dress': {
-      const skirt = side ? poly([[12, 21 + by], [20, 21 + by], [22.5, 27.5], [9.5, 27.5]]) : poly([[11, 21 + by], [21, 21 + by], [24.5, 27.5], [6.5, 27.5]]);
+      const skirt = side ? poly([[x0, 21 + by], [x1 + 1, 21 + by], [x1 + 3.5, 27.5], [x0 - 2.5, 27.5]]) : poly([[x0, 21 + by], [x1 + 1, 21 + by], [x1 + 4.5, 27.5], [x0 - 4.5, 27.5]]);
       p.fill(or(minus(body, where((_x, y) => y > 21 + by)), skirt), oc);
       p.fill(and(skirt, where((_x, y) => y === 27)), s.accent, 'flat');
       break;
@@ -676,14 +969,14 @@ function torso(c: Ctx): void {
       p.fill(body, oc);
       if (v === 'down') {
         p.fill(ellipse(15.5, 20 + by, 3, 2.2), ramp(oc).light, 'flat');
-        p.fill(rect(11, 23 + by, 20, 23 + by), s.accent, 'flat');
+        p.fill(rect(x0, 23, x1, 23), s.accent, 'flat');
       }
-      const pads = side ? [ellipse(16, 18.5 + by, 2.8, 2)] : [ellipse(10, 18.5 + by, 2.6, 2), ellipse(21, 18.5 + by, 2.6, 2)];
+      const pads = side ? [ellipse(16, 18.5 + by, 2.8, 2)] : [ellipse(x0 - 1, 18.5 + by, 2.6, 2), ellipse(x1 + 1, 18.5 + by, 2.6, 2)];
       p.fill(or(...pads), oc);
       break;
     }
     case 'coat': {
-      const tails = side ? rect(16, 24, 19, 28) : v === 'up' ? rect(11, 24, 20, 27) : or(rect(11, 24, 13, 28), rect(18, 24, 20, 28));
+      const tails = side ? rect(x1 - 3, 24, x1, 28) : v === 'up' ? rect(x0, 24, x1, 27) : or(rect(x0, 24, x0 + 2, 28), rect(x1 - 2, 24, x1, 28));
       p.fill(or(body, tails), oc);
       if (v === 'down') p.fill(rect(15, 17 + by, 16, 24), s.accent, 'flat');
       if (side) p.fill(rect(12, 18 + by, 12, 24), s.accent, 'flat');
@@ -699,7 +992,7 @@ function torso(c: Ctx): void {
         p.set(16, 17 + by, s.skin);
       }
       if (s.outfit === 'apron') {
-        if (v === 'down') p.fill(or(rect(12, 20 + by, 19, 27), rect(12, 17 + by, 12, 19 + by), rect(19, 17 + by, 19, 19 + by)), s.accent, 'soft');
+        if (v === 'down') p.fill(or(rect(x0 + 1, 20 + by, x1 - 1, 27), rect(x0 + 1, 17 + by, x0 + 1, 19 + by), rect(x1 - 1, 17 + by, x1 - 1, 19 + by)), s.accent, 'soft');
         else if (side) p.fill(rect(11, 20 + by, 12, 27), s.accent, 'soft');
         else p.fill(rect(11, 21 + by, 20, 21 + by), s.accent, 'flat');
       }
@@ -796,8 +1089,10 @@ const ROTATES: Item[] = ['sword', 'staff', 'spear', 'axe', 'wand'];
 /** 한 방향·한 자세의 프레임 */
 function drawFrame(pal: PaletteBuilder, s: CharacterSpec, v: View, pose: Pose): Paint {
   const p = new Paint(pal);
-  const c: Ctx = { p, s, v, pose, cx: v === 'side' ? 15 : 15.5 };
+  const g = geometry(s);
+  const c: Ctx = { p, s, v, pose, cx: v === 'side' ? 15 : 15.5, hb: pose.by + g.headDy, g };
   const by = pose.by;
+  const sy = 18.5 + by + g.bodyDy;
   const hair = hairMasks(c);
   const rotates = ROTATES.includes(s.item);
   const raise = rotates || s.item === 'none' ? pose.raise : Math.min(pose.raise, 2);
@@ -810,29 +1105,31 @@ function drawFrame(pal: PaletteBuilder, s: CharacterSpec, v: View, pose: Pose): 
     legs(c);
     torso(c);
     // 화면 오른쪽 손에 소지품, 왼쪽 손에 방패
-    const handL = arm(c, [9.7, 18.5 + by], [9.6, 24 + by + pose.armL], false);
-    const hr: Pt = [21.6 + (raise > 2 ? 1 : 0), 24 + by + pose.armR - raise];
+    const handL = arm(c, [g.armL, sy], [g.armL - 0.1, 24 + by + pose.armL], false);
+    const hr: Pt = [g.armR + 0.3 + (raise > 2 ? 1 : 0), 24 + by + pose.armR - raise];
     if (s.item === 'shield') drawShield(c, [handL[0] - 1.2, handL[1] - 1]);
-    p.fill(ellipse(c.cx, 10.5 + by, 7.6, 7.2), s.skin);
+    p.fill(ellipse(c.cx, 10.5 + c.hb, 7.6, 7.2), s.skin);
     drawEars(c, 'side');
     drawFace(c);
+    drawBeard(c);
     p.fill(hair.front, s.hair);
+    drawGlasses(c);
     drawEars(c, 'top');
     drawHat(c);
     if (rotates) drawItem(c, hr, pose.angle ?? -78, 1);
-    arm(c, [21.3, 18.5 + by], hr, false);
+    arm(c, [g.armR, sy], hr, false);
     if (!rotates && s.item !== 'shield') drawItem(c, hr, 0, 1);
   } else if (v === 'up') {
-    const hl: Pt = [9.6 - (raise > 2 ? 1 : 0), 24 + by + pose.armL - raise];
+    const hl: Pt = [g.armL - 0.1 - (raise > 2 ? 1 : 0), 24 + by + pose.armL - raise];
     if (rotates) drawItem(c, hl, 180 - (pose.angle ?? -78), -1);
     else if (s.item !== 'shield') drawItem(c, hl, 0, -1);
     legs(c);
     torso(c);
-    arm(c, [9.7, 18.5 + by], hl, false);
-    const hr = arm(c, [21.3, 18.5 + by], [21.6, 24 + by + pose.armR], false);
+    arm(c, [g.armL, sy], hl, false);
+    const hr = arm(c, [g.armR, sy], [g.armR + 0.3, 24 + by + pose.armR], false);
     if (s.item === 'shield') drawShield(c, [hr[0] + 1, hr[1] - 1]);
     p.fill(hair.back, s.hair);
-    p.fill(ellipse(c.cx, 10.5 + by, 7.6, 7.2), s.skin);
+    p.fill(ellipse(c.cx, 10.5 + c.hb, 7.6, 7.2), s.skin);
     drawEars(c, 'side');
     p.fill(hair.front, s.hair);
     drawEars(c, 'top');
@@ -847,7 +1144,7 @@ function drawFrame(pal: PaletteBuilder, s: CharacterSpec, v: View, pose: Pose): 
     drawCape(c, false);
     p.fill(hair.back, s.hair);
     const swing = pose.stride * 1.2;
-    arm(c, [17, 18.5 + by], [17.2 + swing * 0.8, 23.5 + by], true);
+    arm(c, [17, sy], [17.2 + swing * 0.8, 23.5 + by], true);
     legs(c);
     torso(c);
     // 소지품은 머리보다 먼저 그려 얼굴을 가리지 않게 (머리 위·아래로만 보인다)
@@ -856,13 +1153,15 @@ function drawFrame(pal: PaletteBuilder, s: CharacterSpec, v: View, pose: Pose): 
     const long = s.item === 'staff' || s.item === 'spear';
     const sideAngle = pose.angle === null ? (long ? -100 : 140) : 180 - pose.angle;
     if (rotates) drawItem(c, hand, sideAngle, -1);
-    p.fill(ellipse(c.cx, 10.5 + by, 7.3, 7.2), s.skin);
+    p.fill(ellipse(c.cx, 10.5 + c.hb, 7.3, 7.2), s.skin);
     drawEars(c, 'side');
     drawFace(c);
+    drawBeard(c);
     p.fill(hair.front, s.hair);
+    drawGlasses(c);
     drawEars(c, 'top');
     drawHat(c);
-    arm(c, [15.3, 18.5 + by], hand, false);
+    arm(c, [15.3, sy], hand, false);
     if (s.item === 'shield') drawShield(c, [hand[0] - 1, hand[1] - 1]);
     else if (!rotates) drawItem(c, hand, 0, -1);
   }
@@ -919,8 +1218,16 @@ export function randomCharacter(seed: number): CharacterSpec {
   const hairs = ['#2a2233', '#6b4a32', '#a8774b', '#f2d45c', '#e8e0f0', '#c8403c', '#3e6ec8', '#8a4ab0', '#62a84e', '#f08ca0'];
   const cloth = ['#3e6ec8', '#c8403c', '#62a84e', '#8a4ab0', '#e8903a', '#55536a', '#f4f0e8', '#2f6b3a', '#a8774b', '#86bce8'];
   const hair = pick(hairs);
+  const gender = pick(keys(GENDERS));
   return {
     ...DEFAULT_CHARACTER,
+    gender,
+    body: pick(keys(BODIES)),
+    brows: pick(keys(BROWS)),
+    nose: pick(keys(NOSES)),
+    mouth: pick(keys(MOUTHS)),
+    beard: gender === 'male' && rnd() < 0.35 ? pick(['mustache', 'beard', 'stubble'] as const) : 'none',
+    glasses: rnd() < 0.2 ? pick(['round', 'square', 'shades'] as const) : 'none',
     skin: pick(skins),
     hair,
     hairStyle: pick(keys(HAIR_STYLES)),

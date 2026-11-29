@@ -1,3 +1,4 @@
+import { ThemeToggle } from './theme';
 import {
   DEFAULT_OPTIONS, assetKey, encodeFrame, framesFor, pixelize, toTiles,
   type AssetKind, type PixelAsset, type PixelImage, type PixelizeOptions, type RGBAImage, type TileSet,
@@ -180,9 +181,12 @@ export function Workshop({ onExit }: { onExit: () => void }) {
   return (
     <div className="workshop">
       <header className="ws-head">
-        <button className="link" onClick={onExit}>
-          ← 처음으로
-        </button>
+        <div className="head-row">
+          <button className="link" onClick={onExit}>
+            ← 처음으로
+          </button>
+          <ThemeToggle />
+        </div>
         <h1>도트 공방</h1>
         <p className="muted">일러스트 한 장을 게임용 도트로 바꿉니다. 결과는 직접 고칠 수 있고, 저장하면 게임에서 바로 쓸 수 있습니다.</p>
       </header>

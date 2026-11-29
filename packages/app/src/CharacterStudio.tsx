@@ -1,10 +1,14 @@
+import { ThemeToggle } from './theme';
 import { assetKey, extractCharacter, type PixelAsset } from '@playforge/pixelizer';
 import {
-  ANIMS, DEFAULT_CHARACTER, DIRECTIONS, EARS, EYES, HAIR_STYLES, HATS, ITEMS, OUTFITS, PALETTE, RESOLUTIONS, TAILS, WINGS,
+  ANIMS, BEARDS, BODIES, BROWS, DEFAULT_CHARACTER, DIRECTIONS, EARS, EYES, GENDERS, GLASSES, HAIR_STYLES, HATS, ITEMS,
+  MOUTHS, NOSES, OUTFITS, PALETTE, RESOLUTIONS, TAILS, WINGS,
   characterSprite, randomCharacter, spriteDataUrl, type AnimName, type CharacterSpec, type Resolution,
 } from '@playforge/render';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { readWithAi } from './ai-features';
 import { applyAssets, loadLibrary, loadOverrides, saveLibrary, saveOverrides } from './assets';
+import { getSample, sampleErrorText, type SampleFn } from './claude-runtime';
 import { pixelsToCanvas } from './PixelEditor';
 import { SAMPLES, fileToImage, sampleImage } from './samples';
 import { RESOLUTION_LABELS } from './settings';
@@ -32,17 +36,28 @@ const SWATCHES = PALETTE.slice(1) as string[];
 
 type Opt<K extends keyof CharacterSpec> = { key: K; label: string; options?: Record<string, string> };
 
-/** 부위 편집기 구성: [묶음 이름, 종류 선택, 색들] */
-const GROUPS: { title: string; pick?: Opt<keyof CharacterSpec>; colors: Opt<keyof CharacterSpec>[]; toggles?: Opt<keyof CharacterSpec>[] }[] = [
-  { title: '머리', pick: { key: 'hairStyle', label: '모양', options: HAIR_STYLES }, colors: [{ key: 'hair', label: '머리색' }] },
-  { title: '얼굴', pick: { key: 'eyeStyle', label: '눈 모양', options: EYES }, colors: [{ key: 'skin', label: '피부' }, { key: 'eyes', label: '눈' }], toggles: [{ key: 'blush', label: '볼터치' }] },
-  { title: '모자', pick: { key: 'hat', label: '종류', options: HATS }, colors: [{ key: 'hatColor', label: '색' }] },
-  { title: '귀·뿔', pick: { key: 'ears', label: '종류', options: EARS }, colors: [{ key: 'earColor', label: '색' }] },
-  { title: '옷', pick: { key: 'outfit', label: '종류', options: OUTFITS }, colors: [{ key: 'outfitColor', label: '옷' }, { key: 'accent', label: '장식' }, { key: 'pants', label: '바지' }, { key: 'shoes', label: '신발' }], toggles: [{ key: 'boots', label: '부츠' }] },
+/** 부위 편집기 구성: [묶음 이름, 종류 선택들, 색들, 켜고 끄기] */
+type K = keyof CharacterSpec;
+const GROUPS: { title: string; picks?: Opt<K>[]; colors: Opt<K>[]; toggles?: Opt<K>[] }[] = [
+  { title: '몸', picks: [{ key: 'gender', label: '성별', options: GENDERS }, { key: 'body', label: '체형', options: BODIES }], colors: [{ key: 'skin', label: '피부' }] },
+  { title: '머리', picks: [{ key: 'hairStyle', label: '모양', options: HAIR_STYLES }], colors: [{ key: 'hair', label: '머리색' }] },
+  {
+    title: '얼굴',
+    picks: [
+      { key: 'eyeStyle', label: '눈', options: EYES }, { key: 'brows', label: '눈썹', options: BROWS },
+      { key: 'nose', label: '코', options: NOSES }, { key: 'mouth', label: '입', options: MOUTHS },
+      { key: 'beard', label: '수염', options: BEARDS }, { key: 'glasses', label: '안경', options: GLASSES },
+    ],
+    colors: [{ key: 'eyes', label: '눈동자' }],
+    toggles: [{ key: 'blush', label: '볼터치' }],
+  },
+  { title: '모자', picks: [{ key: 'hat', label: '종류', options: HATS }], colors: [{ key: 'hatColor', label: '색' }] },
+  { title: '귀·뿔', picks: [{ key: 'ears', label: '종류', options: EARS }], colors: [{ key: 'earColor', label: '색' }] },
+  { title: '옷', picks: [{ key: 'outfit', label: '종류', options: OUTFITS }], colors: [{ key: 'outfitColor', label: '옷' }, { key: 'accent', label: '장식' }, { key: 'pants', label: '바지' }, { key: 'shoes', label: '신발' }], toggles: [{ key: 'boots', label: '부츠' }] },
   { title: '망토', colors: [{ key: 'capeColor', label: '색' }], toggles: [{ key: 'cape', label: '망토 두르기' }] },
-  { title: '소지품', pick: { key: 'item', label: '종류', options: ITEMS }, colors: [{ key: 'itemColor', label: '보석·문양' }] },
-  { title: '날개', pick: { key: 'wings', label: '종류', options: WINGS }, colors: [{ key: 'wingColor', label: '색' }] },
-  { title: '꼬리', pick: { key: 'tail', label: '종류', options: TAILS }, colors: [{ key: 'tailColor', label: '색' }] },
+  { title: '소지품', picks: [{ key: 'item', label: '종류', options: ITEMS }], colors: [{ key: 'itemColor', label: '보석·문양' }] },
+  { title: '날개', picks: [{ key: 'wings', label: '종류', options: WINGS }], colors: [{ key: 'wingColor', label: '색' }] },
+  { title: '꼬리', picks: [{ key: 'tail', label: '종류', options: TAILS }], colors: [{ key: 'tailColor', label: '색' }] },
 ];
 
 const DIR_LABEL = { down: '앞', left: '왼쪽', right: '오른쪽', up: '뒤' } as const;
@@ -61,14 +76,50 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
   const [overrides, setOverrides] = useState<Record<string, string>>(loadOverrides);
   const [target, setTarget] = useState('hero');
   const fileRef = useRef<HTMLInputElement>(null);
+  const [sample, setSample] = useState<SampleFn | null | undefined>(undefined);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [method, setMethod] = useState<'rule' | 'ai'>('rule');
+  const aiCtl = useRef<AbortController | null>(null);
 
-  /** 그림이 바뀌면 특징을 읽는다 */
   useEffect(() => {
+    let alive = true;
+    void getSample().then((s) => alive && setSample(s));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /** 그림이 바뀌면 먼저 규칙 기반으로 빠르게 읽는다 (AI는 버튼으로) */
+  useEffect(() => {
+    aiCtl.current?.abort();
     const f = extractCharacter(source.image);
     setSpec({ ...DEFAULT_CHARACTER, ...f.spec });
     setNotes(f.notes);
     setUnsure(f.unsure);
+    setMethod('rule');
+    setAiError(null);
   }, [source]);
+
+  const readAi = async () => {
+    if (!sample) return;
+    const ctl = new AbortController();
+    aiCtl.current = ctl;
+    setAiBusy(true);
+    setAiError(null);
+    try {
+      const r = await readWithAi(sample, source.image, ctl.signal);
+      setSpec({ ...DEFAULT_CHARACTER, ...r.spec });
+      setNotes(r.notes.length ? r.notes : ['AI가 특징을 읽었습니다']);
+      setUnsure([]);
+      setMethod('ai');
+    } catch (e) {
+      setAiError(sampleErrorText(e));
+      if ((e as { code?: string })?.code === 'not_granted') setSample(null);
+    } finally {
+      setAiBusy(false);
+    }
+  };
 
   const set = <K extends keyof CharacterSpec>(k: K, v: CharacterSpec[K]) => setSpec((s) => ({ ...s, [k]: v }));
 
@@ -106,9 +157,12 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
   return (
     <div className="workshop studio">
       <header className="ws-head">
-        <button className="link" onClick={onExit}>
-          ← 처음으로
-        </button>
+        <div className="head-row">
+          <button className="link" onClick={onExit}>
+            ← 처음으로
+          </button>
+          <ThemeToggle />
+        </div>
         <h1>캐릭터 공방</h1>
         <p className="muted">
           일러스트의 특징(머리색, 모자, 옷, 소지품, 날개·꼬리)을 읽어 정해진 틀로 다시 그립니다. 모든 캐릭터가 같은 그림체와
@@ -145,8 +199,25 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
               </button>
             ))}
           </div>
+          <div className="ai-box">
+            <button className="primary" disabled={!sample || aiBusy} onClick={() => void readAi()}>
+              {aiBusy ? 'Claude가 그림을 보는 중…' : 'AI로 특징 읽기'}
+            </button>
+            {aiBusy && (
+              <button className="ghost" onClick={() => aiCtl.current?.abort()}>
+                멈추기
+              </button>
+            )}
+            {sample === null && (
+              <p className="muted small">AI 읽기는 claude.ai에 올린 페이지에서, AI 사용을 허용했을 때 쓸 수 있습니다. 지금은 규칙 기반으로 읽습니다.</p>
+            )}
+            {sample && !aiBusy && method === 'rule' && (
+              <p className="muted small">성별·얼굴·체형까지 더 정확하게 읽습니다. 처음 누르면 허용 여부를 묻고, 본인 Claude 사용량을 씁니다.</p>
+            )}
+            {aiError && <p className="bad small">{aiError}</p>}
+          </div>
           <div className="notes">
-            <h3>읽어낸 특징</h3>
+            <h3>읽어낸 특징 · {method === 'ai' ? 'AI' : '규칙 기반'}</h3>
             <ul>
               {notes.map((n) => (
                 <li key={n}>{n}</li>
@@ -209,20 +280,25 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
           {GROUPS.map((g) => (
             <fieldset key={g.title}>
               <legend>{g.title}</legend>
-              {g.pick && (
-                <select
-                  id={`cs-${g.pick.key}`}
-                  aria-label={`${g.title} ${g.pick.label}`}
-                  value={String(spec[g.pick.key])}
-                  onChange={(e) => set(g.pick!.key, e.target.value as never)}
-                >
-                  {Object.entries(g.pick.options!).map(([k, l]) => (
-                    <option key={k} value={k}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
-              )}
+              <div className={g.picks && g.picks.length > 1 ? 'pick-grid' : ''}>
+                {g.picks?.map((pk) => (
+                  <label key={pk.key} className="pick">
+                    {g.picks!.length > 1 && <span>{pk.label}</span>}
+                    <select
+                      id={`cs-${pk.key}`}
+                      aria-label={`${g.title} ${pk.label}`}
+                      value={String(spec[pk.key])}
+                      onChange={(e) => set(pk.key, e.target.value as never)}
+                    >
+                      {Object.entries(pk.options!).map(([k, l]) => (
+                        <option key={k} value={k}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              </div>
               <div className="colors">
                 {g.colors.map((c) => (
                   <ColorField key={c.key} id={`cs-${c.key}`} label={c.label} value={String(spec[c.key])} onChange={(v) => set(c.key, v as never)} />

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Gallery } from './Gallery';
 import { Game } from './Game';
 import { PACKS, type PackEntry } from './packs';
+import { ThemeToggle } from './theme';
 import { Workshop } from './Workshop';
 import { CharacterStudio } from './CharacterStudio';
 
@@ -25,7 +26,10 @@ export function App() {
   return (
     <div className="menu">
       <header className="menu-head">
-        <h1>PlayForge</h1>
+        <div className="head-row">
+          <h1>PlayForge</h1>
+          <ThemeToggle />
+        </div>
         <p>규칙을 만들면 게임이 되는 시뮬레이션 샌드박스</p>
       </header>
       <main className="menu-list">
