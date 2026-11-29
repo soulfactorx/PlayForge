@@ -6,6 +6,7 @@ import {
   characterSprite, randomCharacter, spriteDataUrl, type AnimName, type CharacterSpec, type Resolution,
 } from '@playforge/render';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { AiReadError, loadClaudeKey, readWithClaude, saveClaudeKey } from './ai-claude';
 import { readWithAi } from './ai-features';
 import { applyAssets, loadLibrary, loadOverrides, saveLibrary, saveOverrides } from './assets';
 import { getSample, sampleErrorText, type SampleFn } from './claude-runtime';
@@ -80,6 +81,9 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [method, setMethod] = useState<'rule' | 'ai'>('rule');
+  const [provider, setProvider] = useState<'claude-key' | 'claude-ai'>('claude-key');
+  const [apiKey, setApiKey] = useState(() => loadClaudeKey().key);
+  const [rememberKey, setRememberKey] = useState(() => loadClaudeKey().remember);
   const aiCtl = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -102,20 +106,30 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
   }, [source]);
 
   const readAi = async () => {
-    if (!sample) return;
+    if (provider === 'claude-ai' && !sample) return;
+    if (provider === 'claude-key' && !apiKey.trim()) {
+      setAiError('Claude API 키를 넣어 주세요.');
+      return;
+    }
     const ctl = new AbortController();
     aiCtl.current = ctl;
     setAiBusy(true);
     setAiError(null);
     try {
-      const r = await readWithAi(sample, source.image, ctl.signal);
+      if (provider === 'claude-key') saveClaudeKey(apiKey.trim(), rememberKey);
+      const r = provider === 'claude-key'
+        ? await readWithClaude(apiKey.trim(), source.image, ctl.signal)
+        : await readWithAi(sample!, source.image, ctl.signal);
       setSpec({ ...DEFAULT_CHARACTER, ...r.spec });
       setNotes(r.notes.length ? r.notes : ['AI가 특징을 읽었습니다']);
       setUnsure([]);
       setMethod('ai');
     } catch (e) {
-      setAiError(sampleErrorText(e));
-      if ((e as { code?: string })?.code === 'not_granted') setSample(null);
+      if (e instanceof AiReadError) setAiError(e.message);
+      else {
+        setAiError(sampleErrorText(e));
+        if ((e as { code?: string })?.code === 'not_granted') setSample(null);
+      }
     } finally {
       setAiBusy(false);
     }
@@ -200,7 +214,39 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
             ))}
           </div>
           <div className="ai-box">
-            <button className="primary" disabled={!sample || aiBusy} onClick={() => void readAi()}>
+            <label className="pick">
+              <span>AI 연결</span>
+              <select id="cs-provider" value={provider} onChange={(e) => setProvider(e.target.value as typeof provider)}>
+                <option value="claude-key">Claude API 키</option>
+                <option value="claude-ai">claude.ai 계정 (키 없이)</option>
+              </select>
+            </label>
+            {provider === 'claude-key' && (
+              <>
+                <input
+                  id="cs-apikey"
+                  type="password"
+                  autoComplete="off"
+                  placeholder="sk-ant-…"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  aria-label="Claude API 키"
+                />
+                <label className="check small">
+                  <input id="cs-remember" type="checkbox" checked={rememberKey} onChange={(e) => setRememberKey(e.target.checked)} />
+                  <span>이 기기에 키 기억하기</span>
+                </label>
+                <p className="muted small">
+                  키는 이 브라우저에만 보관되고 Claude API(api.anthropic.com)로만 보냅니다. 그림 한 장에 대략 몇 센트가 듭니다.
+                  claude.ai에 올린 페이지에서는 외부 호출이 막혀 동작하지 않습니다.
+                </p>
+              </>
+            )}
+            <button
+              className="primary"
+              disabled={aiBusy || (provider === 'claude-ai' && !sample)}
+              onClick={() => void readAi()}
+            >
               {aiBusy ? 'Claude가 그림을 보는 중…' : 'AI로 특징 읽기'}
             </button>
             {aiBusy && (
@@ -208,10 +254,10 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
                 멈추기
               </button>
             )}
-            {sample === null && (
-              <p className="muted small">AI 읽기는 claude.ai에 올린 페이지에서, AI 사용을 허용했을 때 쓸 수 있습니다. 지금은 규칙 기반으로 읽습니다.</p>
+            {provider === 'claude-ai' && sample === null && (
+              <p className="muted small">claude.ai 계정 연결은 claude.ai에 올린 페이지에서, AI 사용을 허용했을 때 쓸 수 있습니다.</p>
             )}
-            {sample && !aiBusy && method === 'rule' && (
+            {provider === 'claude-ai' && sample && !aiBusy && method === 'rule' && (
               <p className="muted small">성별·얼굴·체형까지 더 정확하게 읽습니다. 처음 누르면 허용 여부를 묻고, 본인 Claude 사용량을 씁니다.</p>
             )}
             {aiError && <p className="bad small">{aiError}</p>}

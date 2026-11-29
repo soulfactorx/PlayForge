@@ -56,6 +56,6 @@ export function sampleErrorText(e: unknown): string {
     case 'cancelled':
       return '읽기를 멈췄습니다.';
     default:
-      return 'AI 읽기 중 문제가 생겼습니다. 다시 눌러 주세요.';
+      return `AI 읽기 중 문제가 생겼습니다 (오류 코드: ${code ?? '없음'}${(e as SampleError)?.message ? ` · ${(e as SampleError).message}` : ''}).`;
   }
 }

@@ -22,7 +22,7 @@ export interface AiResult {
   notes: string[];
 }
 
-function prompt(): string {
+export function prompt(): string {
   const enumLines = Object.entries(ENUMS)
     .map(([k, opts]) => `- ${k}: ${Object.entries(opts).map(([v, l]) => `"${v}"(${l})`).join(', ')}`)
     .join('\n');
@@ -50,6 +50,21 @@ ${boolLines}
 {"gender":"female","body":"normal","hairStyle":"long","hair":"#f2d45c","eyeStyle":"round","eyes":"#3e6ec8","brows":"thin","nose":"none","mouth":"smile","beard":"none","glasses":"none","hat":"none","ears":"none","outfit":"dress","outfitColor":"#86bce8","accent":"#f4f0e8","pants":"#f2d2b8","shoes":"#c8803c","boots":false,"cape":false,"item":"none","wings":"angel","wingColor":"#f4f0e8","tail":"none","skin":"#f2c79a","blush":true,"notes":["금발 긴 생머리","흰 날개"]}`;
 }
 
+/** 구조화 출력용 JSON 스키마: 고를 값은 목록으로 제한해 답이 틀 값과 정확히 맞게 */
+export function featureSchema(): Record<string, unknown> {
+  const properties: Record<string, unknown> = {};
+  for (const [k, opts] of Object.entries(ENUMS)) properties[k] = { type: 'string', enum: Object.keys(opts) };
+  for (const [k, label] of Object.entries(COLORS)) properties[k] = { type: 'string', description: `${label} (#rrggbb)` };
+  for (const [k, label] of Object.entries(BOOLS)) properties[k] = { type: 'boolean', description: label };
+  properties.notes = { type: 'array', items: { type: 'string' }, description: '표현하지 못한 특징·판단 근거 (한국어 짧은 문장)' };
+  return {
+    type: 'object',
+    properties,
+    required: [...Object.keys(ENUMS), ...Object.keys(COLORS), ...Object.keys(BOOLS), 'notes'],
+    additionalProperties: false,
+  };
+}
+
 /** AI 답을 틀 값으로: 목록에 없는 값·형식이 틀린 색은 버린다 */
 export function sanitize(raw: unknown): AiResult {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -64,7 +79,7 @@ export function sanitize(raw: unknown): AiResult {
   return { spec: spec as Partial<CharacterSpec>, notes };
 }
 
-function toBlob(img: RGBAImage): Promise<Blob> {
+export function toBlob(img: RGBAImage): Promise<Blob> {
   const c = document.createElement('canvas');
   c.width = img.width;
   c.height = img.height;
