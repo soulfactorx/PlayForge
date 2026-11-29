@@ -8,6 +8,32 @@ import type { RGBAImage } from '@playforge/pixelizer';
 import { featureSchema, prompt, sanitize, toBlob, type AiResult } from './ai-features';
 
 const KEY = 'playforge.claudeKey';
+const MODEL_KEY = 'playforge.claudeModel';
+
+/** 고를 수 있는 모델 (가격은 100만 토큰당 입력/출력, 2026-11 기준) */
+export const CLAUDE_MODELS = [
+  { id: 'claude-opus-5-5', label: 'Opus 5.5 (기본 · 정확)', price: '$4 / $20' },
+  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5 (균형)', price: '$2 / $10' },
+  { id: 'claude-haiku-5-5', label: 'Haiku 5.5 (빠르고 저렴)', price: '$0.10 / $0.50' },
+] as const;
+export type ClaudeModel = (typeof CLAUDE_MODELS)[number]['id'];
+
+export function loadClaudeModel(): ClaudeModel {
+  try {
+    const v = localStorage.getItem(MODEL_KEY);
+    return CLAUDE_MODELS.some((m) => m.id === v) ? (v as ClaudeModel) : 'claude-opus-5-5';
+  } catch {
+    return 'claude-opus-5-5';
+  }
+}
+
+export function saveClaudeModel(m: ClaudeModel): void {
+  try {
+    localStorage.setItem(MODEL_KEY, m);
+  } catch {
+    // 저장 못 하는 환경
+  }
+}
 
 /** 저장된 키: 이 기기에 기억(localStorage) 또는 이번 탭에만(sessionStorage) */
 export function loadClaudeKey(): { key: string; remember: boolean } {
@@ -42,24 +68,26 @@ async function base64Png(img: RGBAImage): Promise<string> {
 export class AiReadError extends Error {}
 
 /** Claude에게 그림을 보여 주고, 틀 항목을 스키마대로 받는다 */
-export async function readWithClaude(apiKey: string, img: RGBAImage, signal: AbortSignal): Promise<AiResult> {
-  return requestFeatures(apiKey, await base64Png(img), signal);
+export async function readWithClaude(apiKey: string, img: RGBAImage, signal: AbortSignal, model: ClaudeModel = 'claude-opus-5-5'): Promise<AiResult> {
+  return requestFeatures(apiKey, await base64Png(img), signal, undefined, model);
 }
 
 /** base64 PNG로 요청 (테스트에서는 fetch를 바꿔 끼운다) */
 export async function requestFeatures(
-  apiKey: string, data: string, signal: AbortSignal, fetchImpl?: typeof fetch,
+  apiKey: string, data: string, signal: AbortSignal, fetchImpl?: typeof fetch, model: ClaudeModel = 'claude-opus-5-5',
 ): Promise<AiResult> {
+  // 거절 시 서버 측 대체 모델: Opus·Sonnet만 지원 (Haiku는 없음)
+  const fallback = model === 'claude-haiku-5-5'
+    ? {}
+    : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const };
   const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 1, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
   let msg: Anthropic.Beta.BetaMessage;
   try {
     msg = await client.beta.messages.create(
       {
-        model: 'claude-opus-5-5',
+        model,
         max_tokens: 16000,
-        // 안전 분류기가 거절하면 같은 요청을 다른 모델로 자동 재시도
-        betas: ['server-side-fallback-2026-07-01'],
-        fallbacks: 'default',
+        ...fallback,
         output_config: { effort: 'medium', format: { type: 'json_schema', schema: featureSchema() } },
         messages: [
           {

@@ -57,6 +57,23 @@ describe('Claude API 요청', () => {
     expect(r.notes).toEqual(['모히칸']);
   });
 
+  it('Haiku는 대체 모델 설정 없이, Sonnet은 대체 모델 사용', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const ok = (async (_u: unknown, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init!.body)));
+      return new Response(JSON.stringify({
+        id: 'm', type: 'message', role: 'assistant', model: 'x', stop_reason: 'end_turn', stop_sequence: null,
+        usage: { input_tokens: 1, output_tokens: 1 }, content: [{ type: 'text', text: '{"gender":"neutral"}' }],
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as typeof fetch;
+    await requestFeatures('k', 'AAAA', new AbortController().signal, ok, 'claude-haiku-5-5');
+    await requestFeatures('k', 'AAAA', new AbortController().signal, ok, 'claude-sonnet-5-5');
+    expect(bodies[0]!.model).toBe('claude-haiku-5-5');
+    expect(bodies[0]!.fallbacks).toBeUndefined();
+    expect(bodies[1]!.model).toBe('claude-sonnet-5-5');
+    expect(bodies[1]!.fallbacks).toBe('default');
+  });
+
   it('거절·잘못된 키는 알기 쉬운 문구로', async () => {
     const reply = (status: number, body: unknown) => (async () =>
       new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })) as unknown as typeof fetch;

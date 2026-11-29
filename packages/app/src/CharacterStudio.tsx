@@ -6,7 +6,9 @@ import {
   characterSprite, randomCharacter, spriteDataUrl, type AnimName, type CharacterSpec, type Resolution,
 } from '@playforge/render';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AiReadError, loadClaudeKey, readWithClaude, saveClaudeKey } from './ai-claude';
+import {
+  AiReadError, CLAUDE_MODELS, loadClaudeKey, loadClaudeModel, readWithClaude, saveClaudeKey, saveClaudeModel, type ClaudeModel,
+} from './ai-claude';
 import { readWithAi } from './ai-features';
 import { applyAssets, loadLibrary, loadOverrides, saveLibrary, saveOverrides } from './assets';
 import { getSample, sampleErrorText, type SampleFn } from './claude-runtime';
@@ -84,6 +86,7 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
   const [provider, setProvider] = useState<'claude-key' | 'claude-ai'>('claude-key');
   const [apiKey, setApiKey] = useState(() => loadClaudeKey().key);
   const [rememberKey, setRememberKey] = useState(() => loadClaudeKey().remember);
+  const [model, setModel] = useState<ClaudeModel>(loadClaudeModel);
   const aiCtl = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -118,7 +121,7 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
     try {
       if (provider === 'claude-key') saveClaudeKey(apiKey.trim(), rememberKey);
       const r = provider === 'claude-key'
-        ? await readWithClaude(apiKey.trim(), source.image, ctl.signal)
+        ? await readWithClaude(apiKey.trim(), source.image, ctl.signal, model)
         : await readWithAi(sample!, source.image, ctl.signal);
       setSpec({ ...DEFAULT_CHARACTER, ...r.spec });
       setNotes(r.notes.length ? r.notes : ['AI가 특징을 읽었습니다']);
@@ -232,6 +235,23 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
                   onChange={(e) => setApiKey(e.target.value)}
                   aria-label="Claude API 키"
                 />
+                <label className="pick">
+                  <span>모델 (가격: 100만 토큰당 입력 / 출력)</span>
+                  <select
+                    id="cs-model"
+                    value={model}
+                    onChange={(e) => {
+                      setModel(e.target.value as ClaudeModel);
+                      saveClaudeModel(e.target.value as ClaudeModel);
+                    }}
+                  >
+                    {CLAUDE_MODELS.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label} · {m.price}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <label className="check small">
                   <input id="cs-remember" type="checkbox" checked={rememberKey} onChange={(e) => setRememberKey(e.target.checked)} />
                   <span>이 기기에 키 기억하기</span>

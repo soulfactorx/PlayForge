@@ -24,6 +24,12 @@ pnpm --filter @playforge/app dev                                      # 웹에�
 SINGLE=1 pnpm --filter @playforge/app build                           # HTML 파일 하나로 빌드
 ```
 
+### GitHub Pages 배포
+
+`.github/workflows/pages.yml`이 push마다 타입 검사·테스트·빌드 후 Pages에 배포한다.
+처음 한 번 저장소 **Settings → Pages → Source를 "GitHub Actions"**로 바꾼다.
+`main`이 아닌 브랜치에서 배포하려면 **Settings → Environments → github-pages**의 배포 브랜치 규칙에 그 브랜치를 추가한다.
+
 ## 구조
 
 ```
@@ -105,7 +111,7 @@ tools/           헤드리스 실행기(sim.ts), 테스트용 자동 플레이�
 - 부위: 머리 13종, 모자 10종, 귀·뿔 6종, 옷 6종, 망토, 소지품 10종(검·지팡이 등은 휘두르는 각도대로 회전), 날개 5종, 꼬리 6종, 색 15곳
 - 그리는 방식: 도형(타원·다각형·굵은 선) + 자동 명암(왼쪽 위 빛, 4단계 색) + 자동 외곽선 → 8~256px 어느 해상도로도
 - AI 특징 읽기: Claude에게 그림을 보여 주고 모든 항목을 JSON 스키마(틀 목록으로 제한)로 받는다. 목록에 없는 값은 버린다
-  - Claude API 키 (`claude-opus-5-5`, 거절 시 서버 측 대체 모델): 브라우저에서 직접 호출. 키는 이 브라우저에만 저장.
+  - Claude API 키 (모델 선택: Opus 5.5 기본 / Sonnet 5.5 / Haiku 5.5, Opus·Sonnet은 거절 시 서버 측 대체 모델): 브라우저에서 직접 호출. 키는 이 브라우저에만 저장.
     claude.ai에 올린 페이지는 외부 호출이 막혀 있어 로컬 실행(`pnpm --filter @playforge/app dev`)이나 별도 호스팅에서 쓴다
   - claude.ai 계정 (키 없이): claude.ai에 올린 페이지 안에서만
 - 규칙 기반 특징 읽기 (`extractCharacter`, AI를 못 쓸 때): 얼굴(피부색)을 기준으로 머리색·모자 종류·옷 종류와 색·소지품·날개·꼬리·고양이 귀를 추정하고, 읽은 내용과 확신이 낮은 항목을 알려준다
