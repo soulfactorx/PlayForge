@@ -60,6 +60,7 @@ export function applyAssets(list: PixelAsset[], overrides: Record<string, string
           frames: a.frames.map(decodeFrame),
           frameMs: a.frameMs,
           shadow: a.kind !== 'tile',
+          ...(a.anims ? { anims: Object.fromEntries(Object.entries(a.anims).map(([k, fs]) => [k, fs.map(decodeFrame)])) } : {}),
         }),
       ]),
     ),

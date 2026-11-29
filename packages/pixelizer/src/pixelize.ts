@@ -45,6 +45,15 @@ export interface PixelImage {
   height: number;
   palette: (string | null)[];
   pixels: Uint8Array;
+  /** 원본 좌표 → 도트 좌표 변환: 원본 사각형 (sx, sy, sw, sh)이 도트 (ox, oy)부터 cw x ch 칸에 들어갔다 */
+  map?: { sx: number; sy: number; sw: number; sh: number; ox: number; oy: number; cw: number; ch: number };
+}
+
+/** 원본 이미지 좌표 → 도트 그림 좌표 (칸 단위, 소수) */
+export function toSpriteCoords(img: PixelImage, x: number, y: number): [number, number] {
+  const m = img.map;
+  if (!m) return [x, y];
+  return [m.ox + ((x - m.sx) / m.sw) * m.cw, m.oy + ((y - m.sy) / m.sh) * m.ch];
 }
 
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => v / 16 - 0.5);
@@ -169,6 +178,7 @@ export function pixelize(img: RGBAImage, options: Partial<PixelizeOptions> = {})
   const oy = opts.kind === 'character' ? n - pad - cellsH : pad + Math.floor((inner - cellsH) / 2);
   sample(img, mask, box.x, box.y, box.w, box.h, cellsW, cellsH, ox, oy, out, opts, labs);
   if (opts.outline) addOutline(out, darkest(palette) + 1);
+  out.map = { sx: box.x, sy: box.y, sw: box.w, sh: box.h, ox, oy, cw: cellsW, ch: cellsH };
   return out;
 }
 

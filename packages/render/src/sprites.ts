@@ -507,6 +507,8 @@ export function customSprite(opts: {
   frames: Frame[];
   frameMs?: number;
   shadow?: boolean;
+  /** 방향·동작별 프레임 (리깅한 캐릭터) */
+  anims?: Record<string, Frame[]>;
 }): SpriteDef {
   return {
     build: () => opts.frames,
@@ -514,6 +516,9 @@ export function customSprite(opts: {
     size: opts.size,
     frameMs: opts.frameMs ?? 260,
     shadow: opts.shadow ?? false,
+    ...(opts.anims
+      ? { buildAnims: () => opts.anims!, animMs: Object.fromEntries(Object.entries(ANIMS).map(([k, v]) => [k, v.ms])) }
+      : {}),
   };
 }
 

@@ -126,3 +126,77 @@ function describeError(e: unknown): string {
   if (e instanceof Anthropic.APIError) return `Claude API 오류 (${e.status ?? '알 수 없음'}): ${e.message}`;
   return `알 수 없는 오류: ${e instanceof Error ? e.message : String(e)}`;
 }
+
+// ─── 관절 위치 (파츠 리깅용) ──────────────────────────────────────────
+
+export const KEYPOINT_NAMES = ['head', 'neck', 'shoulderL', 'shoulderR', 'handL', 'handR', 'hip', 'footL', 'footR'] as const;
+export type NormPoints = Record<(typeof KEYPOINT_NAMES)[number], { x: number; y: number }>;
+
+function pointsSchema(): Record<string, unknown> {
+  const pt = { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' } }, required: ['x', 'y'], additionalProperties: false };
+  return {
+    type: 'object',
+    properties: Object.fromEntries(KEYPOINT_NAMES.map((k) => [k, pt])),
+    required: [...KEYPOINT_NAMES],
+    additionalProperties: false,
+  };
+}
+
+const POINTS_PROMPT = `첨부한 그림 속 캐릭터 한 명의 관절 위치를 알려 주세요. 이 위치로 그림을 머리·몸통·팔·다리로 잘라 움직입니다.
+좌표는 그림 전체 너비·높이에 대한 비율(0~1)이고, 왼쪽 위가 (0, 0)입니다.
+L/R은 보는 사람 기준 화면 왼쪽/오른쪽입니다 (캐릭터 기준이 아님).
+- head: 얼굴(머리) 중심
+- neck: 턱 바로 아래 목
+- shoulderL, shoulderR: 양 어깨 관절
+- handL, handR: 양 손 (물건을 들고 있으면 쥔 손 위치)
+- hip: 골반 가운데 (다리가 갈라지는 곳)
+- footL, footR: 양 발바닥
+다리가 옷에 가려져도 있을 법한 위치로 추정하세요.`;
+
+/** Claude에게 관절 위치를 묻는다 (그림 비율 좌표) */
+export async function requestKeypoints(
+  apiKey: string, data: string, signal: AbortSignal, fetchImpl?: typeof fetch, model: ClaudeModel = 'claude-opus-5-5',
+): Promise<NormPoints> {
+  const client = new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 1, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
+  const fallback = model === 'claude-haiku-5-5' ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const };
+  let msg: Anthropic.Beta.BetaMessage;
+  try {
+    msg = await client.beta.messages.create(
+      {
+        model,
+        max_tokens: 16000,
+        ...fallback,
+        output_config: { effort: 'medium', format: { type: 'json_schema', schema: pointsSchema() } },
+        messages: [{
+          role: 'user',
+          content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data } }, { type: 'text', text: POINTS_PROMPT }],
+        }],
+      },
+      { signal },
+    );
+  } catch (e) {
+    throw new AiReadError(describeError(e));
+  }
+  if (msg.stop_reason === 'refusal') throw new AiReadError('Claude가 이 그림을 처리하지 않았습니다. 다른 그림으로 시도해 주세요.');
+  const text = msg.content.map((b) => (b.type === 'text' ? b.text : '')).join('');
+  let raw: Record<string, { x?: unknown; y?: unknown }>;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new AiReadError('Claude의 답을 읽지 못했습니다. 다시 시도해 주세요.');
+  }
+  const out = {} as NormPoints;
+  for (const k of KEYPOINT_NAMES) {
+    const p = raw[k];
+    const x = Number(p?.x);
+    const y = Number(p?.y);
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new AiReadError(`관절 '${k}' 위치가 빠졌습니다. 다시 시도해 주세요.`);
+    out[k] = { x: Math.min(1, Math.max(0, x)), y: Math.min(1, Math.max(0, y)) };
+  }
+  return out;
+}
+
+/** 그림 → base64 PNG (관절 찾기용) */
+export async function imageBase64(img: RGBAImage): Promise<string> {
+  return base64Png(img);
+}

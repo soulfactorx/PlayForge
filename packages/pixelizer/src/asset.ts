@@ -19,6 +19,8 @@ export interface PixelAsset {
   group?: string;
   /** 틀 캐릭터: 픽셀 대신 특징값을 저장 (어느 해상도에서든 다시 그린다). 이때 frames는 비어 있다 */
   spec?: CharacterSpec;
+  /** 리깅한 캐릭터: `${동작}_${방향}` → 프레임들 (frames와 같은 형식) */
+  anims?: Record<string, string[]>;
 }
 
 const DIGITS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_';
@@ -89,6 +91,9 @@ export function parseAsset(json: unknown): PixelAsset {
     const px = decodeFrame(f);
     if (px.length !== a.size * a.size) throw new Error('프레임 크기가 맞지 않습니다');
     if (px.some((v) => v >= a.palette.length)) throw new Error('팔레트에 없는 색을 씁니다');
+  }
+  for (const fs of Object.values(a.anims ?? {})) {
+    for (const f of fs) if (decodeFrame(f).length !== a.size * a.size) throw new Error('동작 프레임 크기가 맞지 않습니다');
   }
   return a;
 }

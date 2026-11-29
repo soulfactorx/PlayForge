@@ -13,6 +13,7 @@ import { readWithAi } from './ai-features';
 import { applyAssets, loadLibrary, loadOverrides, saveLibrary, saveOverrides } from './assets';
 import { getSample, sampleErrorText, type SampleFn } from './claude-runtime';
 import { pixelsToCanvas } from './PixelEditor';
+import { RigMode } from './RigMode';
 import { SAMPLES, fileToImage, sampleImage } from './samples';
 import { RESOLUTION_LABELS } from './settings';
 
@@ -87,6 +88,7 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
   const [apiKey, setApiKey] = useState(() => loadClaudeKey().key);
   const [rememberKey, setRememberKey] = useState(() => loadClaudeKey().remember);
   const [model, setModel] = useState<ClaudeModel>(loadClaudeModel);
+  const [mode, setMode] = useState<'template' | 'rig'>('template');
   const aiCtl = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -152,11 +154,19 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
     }
   };
 
-  const save = (replace?: string) => {
-    const asset: PixelAsset = {
-      format: 'playforge-asset', version: 1, key: assetKey(name, library.map((a) => a.key), 'hero'),
-      name: name || '이름 없는 캐릭터', kind: 'character', size: 32, palette: [], frames: [], frameMs: ANIMS.walk.ms, spec,
-    };
+  const save = (replace?: string) =>
+    saveAsset(
+      (key) => ({
+        format: 'playforge-asset', version: 1, key,
+        name: name || '이름 없는 캐릭터', kind: 'character', size: 32, palette: [], frames: [], frameMs: ANIMS.walk.ms, spec,
+      }),
+      replace,
+    );
+
+  /** 에셋을 보관함에 넣고 (선택 시) 기본 캐릭터 대신 쓰게 한다 */
+  const saveAsset = (make: (key: string) => PixelAsset, replace?: string) => {
+    if (provider === 'claude-key' && apiKey.trim()) saveClaudeKey(apiKey.trim(), rememberKey);
+    const asset = make(assetKey(name, library.map((a) => a.key), 'hero'));
     const nextLib = [...library, asset];
     const nextOv = replace ? { ...overrides, [replace]: asset.key } : overrides;
     applyAssets(nextLib, nextOv);
@@ -181,6 +191,14 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
           <ThemeToggle />
         </div>
         <h1>캐릭터 공방</h1>
+        <div className="tools mode-switch" role="group" aria-label="만드는 방식">
+          <button className={mode === 'template' ? 'on' : ''} onClick={() => setMode('template')}>
+            틀로 그리기
+          </button>
+          <button className={mode === 'rig' ? 'on' : ''} onClick={() => setMode('rig')}>
+            원본 그대로 움직이기
+          </button>
+        </div>
         <p className="muted">
           일러스트의 특징(머리색, 모자, 옷, 소지품, 날개·꼬리)을 읽어 정해진 틀로 다시 그립니다. 모든 캐릭터가 같은 그림체와
           4방향 동작을 갖습니다.
@@ -200,6 +218,13 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
           >
             <img src={source.url} alt="참고 그림" />
           </div>
+          {mode === 'rig' && (
+            <label className="pick">
+              <span>이름</span>
+              <input id="cs-rig-name" value={name} onChange={(e) => setName(e.target.value)} />
+            </label>
+          )}
+          {mode === 'rig' && message && <p className="good small">{message}</p>}
           <input ref={fileRef} id="cs-file" type="file" accept="image/*" hidden onChange={(e) => void loadFile(e.target.files?.[0])} />
           <button onClick={() => fileRef.current?.click()}>내 그림 올리기</button>
           <div className="samples">
@@ -262,13 +287,17 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
                 </p>
               </>
             )}
-            <button
-              className="primary"
-              disabled={aiBusy || (provider === 'claude-ai' && !sample)}
-              onClick={() => void readAi()}
-            >
-              {aiBusy ? 'Claude가 그림을 보는 중…' : 'AI로 특징 읽기'}
-            </button>
+            {mode === 'template' ? (
+              <button
+                className="primary"
+                disabled={aiBusy || (provider === 'claude-ai' && !sample)}
+                onClick={() => void readAi()}
+              >
+                {aiBusy ? 'Claude가 그림을 보는 중…' : 'AI로 특징 읽기'}
+              </button>
+            ) : (
+              <p className="muted small">이 키와 모델로 가운데의 'AI로 관절 찾기'를 씁니다.</p>
+            )}
             {aiBusy && (
               <button className="ghost" onClick={() => aiCtl.current?.abort()}>
                 멈추기
@@ -301,6 +330,17 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
           </div>
         </section>
 
+        {mode === 'rig' ? (
+          <RigMode
+            source={source}
+            apiKey={provider === 'claude-key' ? apiKey : ''}
+            model={model}
+            name={name}
+            onSave={saveAsset}
+            targets={REPLACE_TARGETS}
+          />
+        ) : (
+          <>
         <section className="ws-card ws-result">
           <h2>2. 틀로 그린 결과</h2>
           <div className="row wrap">
@@ -401,6 +441,8 @@ export function CharacterStudio({ onExit }: { onExit: () => void }) {
           </div>
           {message && <p className="good">{message}</p>}
         </section>
+          </>
+        )}
       </div>
 
       <section className="ws-card library">

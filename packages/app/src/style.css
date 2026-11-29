@@ -1042,3 +1042,11 @@ button.danger {
   display: grid;
   gap: 6px;
 }
+
+.mode-switch {
+  margin: 8px 0 4px;
+}
+.rig-editor {
+  cursor: grab;
+  touch-action: none;
+}
