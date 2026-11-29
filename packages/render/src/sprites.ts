@@ -3,7 +3,7 @@
  * 스프라이트는 이미지 파일 없이 코드로 생성한다 (3단계 도트 변환기가 생기면 교체·추가 가능).
  *
  * - 지형·타일·건물: 선택한 해상도에서 직접 그린다. 윤곽선은 항상 1px이라 해상도가 높을수록 세밀해진다.
- * - 사람: 16px 원본을 도트 전용 확대 알고리즘(Scale2x/Scale3x)으로 키우거나, 8px은 축소한다.
+ * - 사람: 캐릭터 틀 라이브러리(character.ts, 32px)로 그리고 Scale2x/Scale3x로 해상도를 맞춘다.
  *
  * 이 파일은 DOM을 쓰지 않는다: 각 프레임은 n x n 팔레트 인덱스 배열이다.
  */
@@ -12,6 +12,8 @@
 export const TILE = 16;
 export const RESOLUTIONS = [8, 16, 24, 32, 48, 64, 96, 128, 192, 256] as const;
 export type Resolution = (typeof RESOLUTIONS)[number];
+
+import { ANIMS, CHARACTER_SIZE, buildCharacter, type CharacterSheet, type CharacterSpec } from './character.js';
 
 /** PlayForge 기본 팔레트 (0 = 투명) */
 export const PALETTE: readonly (string | null)[] = [
@@ -48,6 +50,10 @@ export interface SpriteDef {
   palette?: readonly (string | null)[];
   /** 고정 크기 (사용자 에셋). 없으면 해상도 n */
   size?: number;
+  /** 방향·동작별 프레임 (예: walk_left). 있으면 렌더러가 움직임에 맞춰 고른다 */
+  buildAnims?: (n: number) => Record<string, Frame[]>;
+  /** 동작별 프레임 시간 (예: { walk: 140 }) */
+  animMs?: Record<string, number>;
   /** 프레임당 ms (애니메이션) */
   frameMs: number;
   /** 발밑 그림자를 그릴지 (사람·건물) */
@@ -211,130 +217,37 @@ function nearestResize(src: Frame, from: number, to: number): Frame {
 }
 
 /**
- * 16px 원본을 해상도 n으로.
- * 16의 배수는 Scale2x·Scale3x를 이어 붙이고 (32 = 2x, 96 = 2x·3x, 256 = 2x·2x·2x·2x),
- * 24처럼 16의 1.5배는 두 배 크기로 만든 뒤 절반으로 줄인다.
+ * 원본(from px)을 해상도 n으로. 도트 전용 확대(Scale2x·Scale3x)로 키운 뒤 필요하면 절반씩 줄인다.
+ * 예) 16 → 32: 2x / 16 → 96: 2x·3x / 32 → 24: 3x(96) → ½ → ½ / 32 → 16: ½
  */
-function resample16(src: Frame, n: number): Frame {
-  if (n === 16) return src;
-  if (n === 8) return half(src, 16);
-  if (n % 16 === 0) {
-    let f = src;
-    let size = 16;
-    let k = n / 16;
-    while (k % 2 === 0) {
-      f = scale2x(f, size);
-      size *= 2;
-      k /= 2;
+export function resample(src: Frame, from: number, n: number): Frame {
+  if (n === from) return src;
+  // from·2^a·3^b 중 n 이상이면서 n의 2의 거듭제곱 배인 가장 작은 크기를 찾는다
+  let best: { a: number; b: number; m: number } | null = null;
+  for (let a = 0; a <= 5; a++) {
+    for (let b = 0; b <= 2; b++) {
+      const m = from * 2 ** a * 3 ** b;
+      if (m < n) continue;
+      const r = m / n;
+      if (Number.isInteger(r) && (r & (r - 1)) === 0 && (!best || m < best.m)) best = { a, b, m };
     }
-    while (k % 3 === 0) {
-      f = scale3x(f, size);
-      size *= 3;
-      k /= 3;
-    }
-    return k === 1 ? f : nearestResize(f, size, n);
   }
-  if ((2 * n) % 16 === 0) return half(resample16(src, 2 * n), 2 * n);
-  return nearestResize(src, 16, n);
-}
-
-// ─── 사람 ──────────────────────────────────────────────────────────────
-// 왼쪽 절반(8칸)만 그리고 좌우 대칭으로 만든다.
-// o 윤곽 h 머리 s 피부 e 눈 t 옷 T 옷 그림자 a 앞치마/장식 p 바지 b 신발
-const PERSON_HALF = [
-  '........',
-  '.....ooo',
-  '....ohhh',
-  '...ohhhh',
-  '...ohhss',
-  '...ossse',
-  '...ossss',
-  '....osss',
-  '...ootta',
-  '..otTtta',
-  '..osTtta',
-  '..ootTta',
-  '...oppTp',
-  '....oppp',
-  '....opp.',
-  '....obb.',
-];
-
-type Hat = 'none' | 'cap' | 'crown' | 'helmet' | 'straw' | 'hood';
-
-export interface PersonStyle {
-  hair: ColorName;
-  shirt: ColorName;
-  shade: ColorName;
-  pants: ColorName;
-  /** 가슴 가운데 줄: 앞치마·장식 (없으면 옷 색) */
-  accent?: ColorName;
-  hat?: Hat;
-  hatColor?: ColorName;
-}
-
-function personFrame16(st: PersonStyle, bob: boolean): Frame {
-  const f = new Canvas(16);
-  const map: Record<string, number> = {
-    '.': 0, o: C.o, h: C[st.hair], s: C.s, e: C.o, t: C[st.shirt], T: C[st.shade],
-    a: C[st.accent ?? st.shirt], p: C[st.pants], b: C.b,
-  };
-  PERSON_HALF.forEach((halfRow, y) => {
-    const row = halfRow + [...halfRow].reverse().join('');
-    [...row].forEach((ch, x) => {
-      // 걷는 프레임: 다리 위쪽 몸통을 1px 내려 '통통' 움직임
-      const yy = bob && y < 13 ? y + 1 : y;
-      if (map[ch]) f.set(x, yy, map[ch]!);
-    });
-  });
-  const dy = bob ? 1 : 0;
-  const hc = C[st.hatColor ?? 'r'];
-  const set = (x: number, y: number, c: number) => f.set(x, y + dy, c);
-  switch (st.hat ?? 'none') {
-    case 'cap':
-      for (let x = 4; x <= 11; x++) set(x, 2, hc);
-      for (let x = 5; x <= 10; x++) set(x, 1, hc);
-      for (let x = 10; x <= 13; x++) set(x, 3, hc);
-      break;
-    case 'crown':
-      for (let x = 4; x <= 11; x++) set(x, 1, C.y);
-      for (const x of [4, 7, 8, 11]) set(x, 0, C.y);
-      set(6, 1, C.r);
-      set(9, 1, C.u);
-      break;
-    case 'helmet':
-      for (let y = 1; y <= 4; y++) for (let x = 4; x <= 11; x++) set(x, y, y === 4 ? C.d : C.g);
-      for (let x = 5; x <= 10; x++) set(x, 5, C.d);
-      set(6, 5, C.o);
-      set(9, 5, C.o);
-      for (let x = 7; x <= 8; x++) set(x, 0, C.r);
-      break;
-    case 'straw':
-      for (let x = 2; x <= 13; x++) set(x, 3, C.y);
-      for (let x = 5; x <= 10; x++) {
-        set(x, 1, C.y);
-        set(x, 2, x % 2 ? C.O : C.y);
-      }
-      break;
-    case 'hood':
-      for (let y = 1; y <= 7; y++) {
-        set(3, y, hc);
-        set(12, y, hc);
-      }
-      for (let x = 4; x <= 11; x++) {
-        set(x, 1, hc);
-        set(x, 2, hc);
-      }
-      break;
-    case 'none':
-      break;
+  if (!best) return nearestResize(src, from, n);
+  let f = src;
+  let size = from;
+  for (let i = 0; i < best.a; i++) {
+    f = scale2x(f, size);
+    size *= 2;
   }
-  return f.px;
-}
-
-function person(st: PersonStyle): SpriteDef {
-  const base = [personFrame16(st, false), personFrame16(st, true)];
-  return { build: (n) => base.map((f) => resample16(f, n)), frameMs: 260, shadow: true };
+  for (let i = 0; i < best.b; i++) {
+    f = scale3x(f, size);
+    size *= 3;
+  }
+  while (size > n) {
+    f = half(f, size);
+    size /= 2;
+  }
+  return f;
 }
 
 // ─── 타일 (해상도별로 직접 그림) ───────────────────────────────────────
@@ -514,20 +427,39 @@ function house(roof: number, wall: number): SpriteDef {
   return { build: (n) => [draw(n).px], frameMs: 1000, shadow: true };
 }
 
+// ─── 캐릭터 틀 ─────────────────────────────────────────────────────────
+
+/** 틀 라이브러리로 만든 캐릭터 스프라이트 (4방향 x 대기·걷기·행동) */
+export function characterSprite(spec: Partial<CharacterSpec>): SpriteDef {
+  let sheet: CharacterSheet | null = null;
+  const get = () => (sheet ??= buildCharacter(spec));
+  return {
+    build: (n) => get().anims['idle_down']!.map((f) => resample(f, CHARACTER_SIZE, n)),
+    buildAnims: (n) =>
+      Object.fromEntries(Object.entries(get().anims).map(([k, fs]) => [k, fs.map((f) => resample(f, CHARACTER_SIZE, n))])),
+    get palette() {
+      return get().palette;
+    },
+    frameMs: ANIMS.idle.ms,
+    animMs: Object.fromEntries(Object.entries(ANIMS).map(([k, v]) => [k, v.ms])),
+    shadow: true,
+  };
+}
+
 // ─── 라이브러리 ────────────────────────────────────────────────────────
 
 export const SPRITES: Record<string, SpriteDef> = {
-  // 사람
-  customer: person({ hair: 'b', shirt: 'u', shade: 'd', pants: 'd' }),
-  customer_b: person({ hair: 'o', shirt: 'O', shade: 'r', pants: 'b' }),
-  barista: person({ hair: 'o', shirt: 'w', shade: 'g', pants: 'o', accent: 'b', hat: 'cap', hatColor: 'G' }),
-  peasant: person({ hair: 'b', shirt: 'G', shade: 'D', pants: 'b', hat: 'straw' }),
-  merchant: person({ hair: 'o', shirt: 'O', shade: 'b', pants: 'b', accent: 'y' }),
-  knight: person({ hair: 'b', shirt: 'g', shade: 'd', pants: 'd', accent: 'u', hat: 'helmet' }),
-  scholar: person({ hair: 'g', shirt: 'u', shade: 'd', pants: 'd', hat: 'hood', hatColor: 'u' }),
-  lord: person({ hair: 'b', shirt: 'p', shade: 'd', pants: 'd', accent: 'y' }),
-  king: person({ hair: 'O', shirt: 'r', shade: 'p', pants: 'd', accent: 'y', hat: 'crown' }),
-  hero: person({ hair: 'O', shirt: 'r', shade: 'b', pants: 'b', accent: 'w' }),
+  // 사람 (캐릭터 틀 라이브러리)
+  customer: characterSprite({ hair: '#6b4a32', outfitColor: '#3e6ec8', accent: '#55536a', pants: '#55536a' }),
+  customer_b: characterSprite({ hair: '#2a2233', hairStyle: 'bob', outfitColor: '#e8903a', accent: '#c8403c', pants: '#6b4a32', eyeStyle: 'happy' }),
+  barista: characterSprite({ hair: '#2a2233', outfit: 'apron', outfitColor: '#f4f0e8', accent: '#6b4a32', pants: '#2a2233', hat: 'cap', hatColor: '#62a84e' }),
+  peasant: characterSprite({ hair: '#6b4a32', outfitColor: '#62a84e', accent: '#6b4a32', pants: '#6b4a32', hat: 'straw', boots: true }),
+  merchant: characterSprite({ hair: '#2a2233', hairStyle: 'ponytail', outfit: 'coat', outfitColor: '#e8903a', accent: '#f2d45c', pants: '#6b4a32', item: 'book', itemColor: '#c8403c' }),
+  knight: characterSprite({ hair: '#6b4a32', outfit: 'armor', outfitColor: '#9a98a6', accent: '#3e6ec8', pants: '#55536a', hat: 'helmet', hatColor: '#9a98a6', item: 'sword', boots: true }),
+  scholar: characterSprite({ hair: '#9a98a6', outfit: 'robe', outfitColor: '#3e6ec8', accent: '#f2d45c', hat: 'hood', hatColor: '#3e6ec8', item: 'book', itemColor: '#8a4ab0', eyeStyle: 'dot' }),
+  lord: characterSprite({ hair: '#6b4a32', outfit: 'coat', outfitColor: '#8a4ab0', accent: '#f2d45c', pants: '#2a2233', cape: true, capeColor: '#2f6b3a', boots: true }),
+  king: characterSprite({ hair: '#e8903a', outfit: 'robe', outfitColor: '#c8403c', accent: '#f2d45c', hat: 'crown', cape: true, capeColor: '#8a4ab0', item: 'staff', itemColor: '#c8403c' }),
+  hero: characterSprite({ hair: '#e8903a', hairStyle: 'spiky', outfitColor: '#c8403c', accent: '#f4f0e8', pants: '#6b4a32', cape: true, capeColor: '#3e6ec8', boots: true }),
 
   // 건물
   castle: castle(C.r),

@@ -6,6 +6,7 @@ import type { RGBAImage } from '@playforge/pixelizer';
  */
 export const SAMPLES = [
   { id: 'mage', label: '예시: 마법사', kind: 'character' as const },
+  { id: 'angel', label: '예시: 천사', kind: 'character' as const },
   { id: 'potion', label: '예시: 물약', kind: 'item' as const },
   { id: 'meadow', label: '예시: 숲속 배경', kind: 'tile' as const },
 ];
@@ -97,6 +98,73 @@ function mage(): HTMLCanvasElement {
   return c;
 }
 
+function angel(): HTMLCanvasElement {
+  const [c, ctx] = canvas(360, 400);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, 360, 400);
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#2a2233';
+  // 날개
+  for (const dir of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(180 + dir * 30, 190);
+    ctx.quadraticCurveTo(180 + dir * 170, 90, 180 + dir * 165, 200);
+    ctx.quadraticCurveTo(180 + dir * 140, 270, 180 + dir * 30, 250);
+    ctx.closePath();
+    ctx.fillStyle = radial(ctx, 180 + dir * 110, 170, 110, '#f3f4ff', '#bcc6ee');
+    ctx.fill();
+    ctx.stroke();
+  }
+  // 다리·신발
+  ctx.fillStyle = '#f2d2b8';
+  ctx.fillRect(152, 320, 22, 50);
+  ctx.fillRect(188, 320, 22, 50);
+  ctx.fillStyle = '#c8803c';
+  ctx.fillRect(146, 362, 32, 20);
+  ctx.fillRect(184, 362, 32, 20);
+  // 드레스
+  ctx.beginPath();
+  ctx.moveTo(150, 200);
+  ctx.lineTo(210, 200);
+  ctx.lineTo(250, 330);
+  ctx.lineTo(110, 330);
+  ctx.closePath();
+  ctx.fillStyle = radial(ctx, 180, 250, 120, '#8fc4ff', '#2f6fc0');
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#f2d45c';
+  ctx.fillRect(140, 236, 80, 10);
+  // 긴 금발
+  ctx.fillStyle = '#f0c850';
+  ctx.beginPath();
+  ctx.ellipse(180, 150, 72, 95, 0, Math.PI, 0);
+  ctx.lineTo(252, 250);
+  ctx.lineTo(108, 250);
+  ctx.closePath();
+  ctx.fill();
+  // 얼굴
+  ctx.beginPath();
+  ctx.arc(180, 150, 55, 0, Math.PI * 2);
+  ctx.fillStyle = radial(ctx, 180, 150, 55, '#ffe6cf', '#ebb48c');
+  ctx.fill();
+  ctx.stroke();
+  // 앞머리
+  ctx.fillStyle = '#f0c850';
+  ctx.beginPath();
+  ctx.ellipse(180, 112, 58, 28, 0, Math.PI, 0);
+  ctx.fill();
+  // 눈·볼
+  ctx.fillStyle = '#2a4a8a';
+  ctx.fillRect(152, 148, 12, 18);
+  ctx.fillRect(196, 148, 12, 18);
+  ctx.fillStyle = 'rgba(240,110,130,0.5)';
+  ctx.beginPath();
+  ctx.arc(145, 178, 9, 0, Math.PI * 2);
+  ctx.arc(215, 178, 9, 0, Math.PI * 2);
+  ctx.fill();
+  return c;
+}
+
 function potion(): HTMLCanvasElement {
   const [c, ctx] = canvas(300, 300);
   ctx.fillStyle = '#ffffff';
@@ -151,7 +219,7 @@ function meadow(): HTMLCanvasElement {
   return c;
 }
 
-const DRAW: Record<string, () => HTMLCanvasElement> = { mage, potion, meadow };
+const DRAW: Record<string, () => HTMLCanvasElement> = { mage, angel, potion, meadow };
 
 export function sampleImage(id: string): { image: RGBAImage; url: string } {
   const c = DRAW[id]!();

@@ -1,5 +1,5 @@
 import { decodeFrame, parseAsset, type PixelAsset } from '@playforge/pixelizer';
-import { customSprite, setCustomSprites, setSpriteOverrides } from '@playforge/render';
+import { characterSprite, customSprite, setCustomSprites, setSpriteOverrides } from '@playforge/render';
 
 /** 내 에셋 보관함 (이 브라우저에만 저장) */
 const LIB = 'playforge.assets';
@@ -54,7 +54,7 @@ export function applyAssets(list: PixelAsset[], overrides: Record<string, string
     Object.fromEntries(
       list.map((a) => [
         a.key,
-        customSprite({
+        a.spec ? characterSprite(a.spec) : customSprite({
           size: a.size,
           palette: a.palette,
           frames: a.frames.map(decodeFrame),

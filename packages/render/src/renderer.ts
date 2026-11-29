@@ -16,9 +16,27 @@ class Atlas {
   private readonly cache = new Map<string, Canvas[]>();
   private version = -1;
 
+  private readonly animCache = new Map<string, Record<string, Canvas[]>>();
+
+  /** 방향·동작 프레임 (없는 동작은 idle_down, 그것도 없으면 기본 프레임) */
+  anim(key: string, n: number, name: string): Canvas[] | null {
+    const def = getSprite(key);
+    if (!def.buildAnims) return null;
+    if (this.version !== spriteVersion()) this.frames(key, n);
+    const ck = `${key}@${n}`;
+    let all = this.animCache.get(ck);
+    if (!all) {
+      const palette = def.palette ?? PALETTE;
+      all = Object.fromEntries(Object.entries(def.buildAnims(n)).map(([k, fs]) => [k, fs.map((f) => toCanvas(f, palette))]));
+      this.animCache.set(ck, all);
+    }
+    return all[name] ?? all['idle_down'] ?? null;
+  }
+
   frames(key: string, n: number): { canvases: Canvas[]; def: SpriteDef } {
     if (this.version !== spriteVersion()) {
       this.cache.clear();
+      this.animCache.clear();
       this.version = spriteVersion();
     }
     const def = getSprite(key);
@@ -26,26 +44,28 @@ class Atlas {
     let canvases = this.cache.get(ck);
     if (!canvases) {
       const palette = def.palette ?? PALETTE;
-      canvases = def.build(n).map((f) => {
-        const m = Math.round(Math.sqrt(f.length));
-        const c = makeCanvas(m, m);
-        const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-        const img = ctx.createImageData(m, m);
-        for (let i = 0; i < f.length; i++) {
-          const hex = palette[f[i]!];
-          if (!hex) continue;
-          img.data[i * 4] = parseInt(hex.slice(1, 3), 16);
-          img.data[i * 4 + 1] = parseInt(hex.slice(3, 5), 16);
-          img.data[i * 4 + 2] = parseInt(hex.slice(5, 7), 16);
-          img.data[i * 4 + 3] = 255;
-        }
-        ctx.putImageData(img, 0, 0);
-        return c;
-      });
+      canvases = def.build(n).map((f) => toCanvas(f, palette));
       this.cache.set(ck, canvases);
     }
     return { canvases, def };
   }
+}
+
+function toCanvas(f: Uint8Array, palette: readonly (string | null)[]): Canvas {
+  const m = Math.round(Math.sqrt(f.length));
+  const c = makeCanvas(m, m);
+  const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+  const img = ctx.createImageData(m, m);
+  for (let i = 0; i < f.length; i++) {
+    const hex = palette[f[i]!];
+    if (!hex) continue;
+    img.data[i * 4] = parseInt(hex.slice(1, 3), 16);
+    img.data[i * 4 + 1] = parseInt(hex.slice(3, 5), 16);
+    img.data[i * 4 + 2] = parseInt(hex.slice(5, 7), 16);
+    img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
 }
 
 /** 엔티티가 그려질 스프라이트 키. 스프라이트가 없는 타입은 그리지 않는다 (예: 가문). */
@@ -95,6 +115,8 @@ export class MapRenderer {
   private readonly ctx: CanvasRenderingContext2D;
   private prev = new Map<number, { x: number; y: number }>();
   private moving = new Set<number>();
+  /** 엔티티가 마지막으로 바라본 방향 */
+  private facing = new Map<number, 'down' | 'up' | 'left' | 'right'>();
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.ctx = canvas.getContext('2d')!;
@@ -110,7 +132,12 @@ export class MapRenderer {
     this.moving.clear();
     for (const e of sim.entities()) {
       const p = this.prev.get(e.id);
-      if (p && (p.x !== e.props.x || p.y !== e.props.y)) this.moving.add(e.id);
+      if (p && (p.x !== e.props.x || p.y !== e.props.y)) {
+        this.moving.add(e.id);
+        const dx = (e.props.x as number) - p.x;
+        const dy = (e.props.y as number) - p.y;
+        this.facing.set(e.id, Math.abs(dx) >= Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down');
+      }
     }
   }
 
@@ -262,11 +289,21 @@ export class MapRenderer {
         ctx.ellipse(sx + s / 2, sy + s * 0.94, s * 0.3, s * 0.08, 0, 0, Math.PI * 2);
         ctx.fill();
       }
-      // 사람은 움직일 때만 걷기 프레임, 건물·타일형은 자체 애니메이션
-      const animated = canvases.length > 1 && (!def.shadow || this.moving.has(d.e.id));
-      const fi = animated ? Math.floor((now + d.e.id * 97) / def.frameMs) % canvases.length : 0;
+      let src: HTMLCanvasElement;
+      const moving = this.moving.has(d.e.id);
+      const animName = `${moving ? 'walk' : 'idle'}_${this.facing.get(d.e.id) ?? 'down'}`;
+      const animFrames = def.buildAnims ? this.atlas.anim(d.key, n, animName) : null;
+      if (animFrames) {
+        // 틀 캐릭터: 바라보는 방향 + 걷기/대기
+        const ms = def.animMs?.[moving ? 'walk' : 'idle'] ?? def.frameMs;
+        src = animFrames[Math.floor((now + d.e.id * 97) / ms) % animFrames.length] as HTMLCanvasElement;
+      } else {
+        // 사람은 움직일 때만 걷기 프레임, 건물·타일형은 자체 애니메이션
+        const animated = canvases.length > 1 && (!def.shadow || moving);
+        const fi = animated ? Math.floor((now + d.e.id * 97) / def.frameMs) % canvases.length : 0;
+        src = canvases[fi] as HTMLCanvasElement;
+      }
       // 고정 크기 에셋도 현재 화면 크기에 맞춰 (에셋이 더 크면 부드럽게 축소)
-      const src = canvases[fi] as HTMLCanvasElement;
       ctx.imageSmoothingEnabled = s < src.width;
       ctx.drawImage(src as CanvasImageSource, sx, sy, s, s);
       ctx.imageSmoothingEnabled = s < n;

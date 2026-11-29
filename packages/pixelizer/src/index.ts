@@ -6,3 +6,4 @@ export * from './pixelize.js';
 export * from './animate.js';
 export * from './tiles.js';
 export * from './asset.js';
+export * from './features.js';

@@ -1,3 +1,4 @@
+import type { CharacterSpec } from '@playforge/render';
 import type { AssetKind } from './pixelize.js';
 
 /** 저장·공유용 도트 에셋 (JSON 한 덩어리) */
@@ -16,6 +17,8 @@ export interface PixelAsset {
   frameMs: number;
   /** 같은 타일셋에서 나온 에셋끼리 묶는 이름 */
   group?: string;
+  /** 틀 캐릭터: 픽셀 대신 특징값을 저장 (어느 해상도에서든 다시 그린다). 이때 frames는 비어 있다 */
+  spec?: CharacterSpec;
 }
 
 const DIGITS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_';
@@ -77,6 +80,10 @@ export function parseAsset(json: unknown): PixelAsset {
   if (!a || a.format !== 'playforge-asset' || a.version !== 1) throw new Error('PlayForge 에셋 형식이 아닙니다');
   if (!/^my_[a-z0-9_]+$/.test(a.key)) throw new Error('에셋 키는 my_ 로 시작하는 영문·숫자여야 합니다');
   if (!ASSET_SIZES.includes(a.size)) throw new Error('지원하지 않는 크기입니다');
+  if (a.spec !== undefined) {
+    if (typeof a.spec !== 'object' || a.spec === null) throw new Error('캐릭터 특징값이 올바르지 않습니다');
+    return a;
+  }
   if (!Array.isArray(a.frames) || !a.frames.length) throw new Error('프레임이 없습니다');
   for (const f of a.frames) {
     const px = decodeFrame(f);
