@@ -4,6 +4,9 @@ export {
   type Frame, type SpriteDef, type Resolution,
 } from './sprites.js';
 export { MapRenderer, spriteKeyOf, spriteDataUrl, type Camera, type Pick } from './renderer.js';
-export * from './character.js';
+export * from './doll/index.js';
+export { PRESETS, getPreset, type Preset } from './doll/presets.js';
+export { randomRecipe, rng, EMPTY_CHANCE, SKINS, HAIRS, EYES, CLOTH, type RandomOptions } from './doll/random.js';
+export * from './doll/codec.js';
 export { ramp, mix, hexToRgb, rgbToHex, rgbToOklab, oklabToRgb, type Ramp } from './color.js';
-export { characterSprite, resample } from './sprites.js';
+export { dollSprite, resample } from './sprites.js';

@@ -13,7 +13,8 @@ export const TILE = 16;
 export const RESOLUTIONS = [8, 16, 24, 32, 48, 64, 96, 128, 192, 256] as const;
 export type Resolution = (typeof RESOLUTIONS)[number];
 
-import { ANIMS, CHARACTER_SIZE, buildCharacter, type CharacterSheet, type CharacterSpec } from './character.js';
+import { DOLL_ANIMS, DOLL_SIZE, buildDoll, partsVersion, type DollSheet, type Recipe } from './doll/index.js';
+import { getPreset } from './doll/presets.js';
 
 /** PlayForge 기본 팔레트 (0 = 투명) */
 export const PALETTE: readonly (string | null)[] = [
@@ -427,39 +428,53 @@ function house(roof: number, wall: number): SpriteDef {
   return { build: (n) => [draw(n).px], frameMs: 1000, shadow: true };
 }
 
-// ─── 캐릭터 틀 ─────────────────────────────────────────────────────────
+// ─── 캐릭터 (파츠 조합) ────────────────────────────────────────────────
 
-/** 틀 라이브러리로 만든 캐릭터 스프라이트 (4방향 x 대기·걷기·행동) */
-export function characterSprite(spec: Partial<CharacterSpec>): SpriteDef {
-  let sheet: CharacterSheet | null = null;
-  const get = () => (sheet ??= buildCharacter(spec));
+/** 게임에서 쓰는 동작만 (빨리 만들기 위해) */
+const GAME_ANIMS = ['idle', 'walk', 'action'] as const;
+
+/** 파츠 조합으로 만든 캐릭터 스프라이트 (4방향 x 대기·걷기·행동). 파츠가 바뀌면 다시 만든다 */
+export function dollSprite(recipe: Recipe): SpriteDef {
+  let sheet: DollSheet | null = null;
+  let builtAt = -1;
+  const get = () => {
+    if (!sheet || builtAt !== partsVersion()) {
+      sheet = buildDoll(recipe, [...GAME_ANIMS]);
+      builtAt = partsVersion();
+    }
+    return sheet;
+  };
   return {
-    build: (n) => get().anims['idle_down']!.map((f) => resample(f, CHARACTER_SIZE, n)),
+    build: (n) => get().anims['idle_down']!.map((f) => resample(f, DOLL_SIZE, n)),
     buildAnims: (n) =>
-      Object.fromEntries(Object.entries(get().anims).map(([k, fs]) => [k, fs.map((f) => resample(f, CHARACTER_SIZE, n))])),
+      Object.fromEntries(Object.entries(get().anims).map(([k, fs]) => [k, fs.map((f) => resample(f, DOLL_SIZE, n))])),
     get palette() {
       return get().palette;
     },
-    frameMs: ANIMS.idle.ms,
-    animMs: Object.fromEntries(Object.entries(ANIMS).map(([k, v]) => [k, v.ms])),
+    frameMs: DOLL_ANIMS.idle.ms,
+    get animMs() {
+      return get().ms;
+    },
     shadow: true,
   };
 }
 
+const preset = (id: string) => dollSprite(getPreset(id)!.recipe);
+
 // ─── 라이브러리 ────────────────────────────────────────────────────────
 
 export const SPRITES: Record<string, SpriteDef> = {
-  // 사람 (캐릭터 틀 라이브러리)
-  customer: characterSprite({ hair: '#6b4a32', outfitColor: '#3e6ec8', accent: '#55536a', pants: '#55536a' }),
-  customer_b: characterSprite({ hair: '#2a2233', hairStyle: 'bob', outfitColor: '#e8903a', accent: '#c8403c', pants: '#6b4a32', eyeStyle: 'happy' }),
-  barista: characterSprite({ hair: '#2a2233', outfit: 'apron', outfitColor: '#f4f0e8', accent: '#6b4a32', pants: '#2a2233', hat: 'cap', hatColor: '#62a84e' }),
-  peasant: characterSprite({ hair: '#6b4a32', outfitColor: '#62a84e', accent: '#6b4a32', pants: '#6b4a32', hat: 'straw', boots: true }),
-  merchant: characterSprite({ hair: '#2a2233', hairStyle: 'ponytail', outfit: 'coat', outfitColor: '#e8903a', accent: '#f2d45c', pants: '#6b4a32', item: 'book', itemColor: '#c8403c' }),
-  knight: characterSprite({ hair: '#6b4a32', outfit: 'armor', outfitColor: '#9a98a6', accent: '#3e6ec8', pants: '#55536a', hat: 'helmet', hatColor: '#9a98a6', item: 'sword', boots: true }),
-  scholar: characterSprite({ hair: '#9a98a6', outfit: 'robe', outfitColor: '#3e6ec8', accent: '#f2d45c', hat: 'hood', hatColor: '#3e6ec8', item: 'book', itemColor: '#8a4ab0', eyeStyle: 'dot' }),
-  lord: characterSprite({ hair: '#6b4a32', outfit: 'coat', outfitColor: '#8a4ab0', accent: '#f2d45c', pants: '#2a2233', cape: true, capeColor: '#2f6b3a', boots: true }),
-  king: characterSprite({ hair: '#e8903a', outfit: 'robe', outfitColor: '#c8403c', accent: '#f2d45c', hat: 'crown', cape: true, capeColor: '#8a4ab0', item: 'staff', itemColor: '#c8403c' }),
-  hero: characterSprite({ hair: '#e8903a', hairStyle: 'spiky', outfitColor: '#c8403c', accent: '#f4f0e8', pants: '#6b4a32', cape: true, capeColor: '#3e6ec8', boots: true }),
+  // 사람 (파츠 조합 프리셋)
+  customer: preset('customer'),
+  customer_b: preset('customer_b'),
+  barista: preset('barista'),
+  peasant: preset('peasant'),
+  merchant: preset('merchant'),
+  knight: preset('knight'),
+  scholar: preset('scholar'),
+  lord: preset('lord'),
+  king: preset('king'),
+  hero: preset('hero'),
 
   // 건물
   castle: castle(C.r),
@@ -517,7 +532,7 @@ export function customSprite(opts: {
     frameMs: opts.frameMs ?? 260,
     shadow: opts.shadow ?? false,
     ...(opts.anims
-      ? { buildAnims: () => opts.anims!, animMs: Object.fromEntries(Object.entries(ANIMS).map(([k, v]) => [k, v.ms])) }
+      ? { buildAnims: () => opts.anims!, animMs: Object.fromEntries(Object.entries(DOLL_ANIMS).map(([k, v]) => [k, v.ms])) }
       : {}),
   };
 }

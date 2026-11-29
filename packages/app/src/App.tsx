@@ -3,13 +3,11 @@ import { Gallery } from './Gallery';
 import { Game } from './Game';
 import { PACKS, type PackEntry } from './packs';
 import { ThemeToggle } from './theme';
-import { Workshop } from './Workshop';
-import { CharacterStudio } from './CharacterStudio';
+import { DollStudio } from './DollStudio';
 
 type Screen =
   | { kind: 'menu' }
   | { kind: 'gallery' }
-  | { kind: 'workshop' }
   | { kind: 'studio' }
   | { kind: 'game'; rulepack: PackEntry['rulepack']; scenario: PackEntry['scenarios'][number] };
 
@@ -20,8 +18,7 @@ export function App() {
     return <Game rulepack={screen.rulepack} scenario={screen.scenario} onExit={() => setScreen({ kind: 'menu' })} />;
   }
   if (screen.kind === 'gallery') return <Gallery onExit={() => setScreen({ kind: 'menu' })} />;
-  if (screen.kind === 'workshop') return <Workshop onExit={() => setScreen({ kind: 'menu' })} />;
-  if (screen.kind === 'studio') return <CharacterStudio onExit={() => setScreen({ kind: 'menu' })} />;
+  if (screen.kind === 'studio') return <DollStudio onExit={() => setScreen({ kind: 'menu' })} />;
 
   return (
     <div className="menu">
@@ -54,11 +51,7 @@ export function App() {
         <section className="pack tools-row">
           <button className="scenario" onClick={() => setScreen({ kind: 'studio' })}>
             <strong>캐릭터 공방</strong>
-            <span>일러스트의 특징을 읽어 4방향으로 걷고 움직이는 게임 캐릭터를 만듭니다. 날개·꼬리·귀도 고를 수 있습니다.</span>
-          </button>
-          <button className="scenario" onClick={() => setScreen({ kind: 'workshop' })}>
-            <strong>도트 공방</strong>
-            <span>일러스트 한 장으로 캐릭터·아이템·배경 타일을 만들어 게임에 넣습니다.</span>
+            <span>기준 몸체에 머리·옷·신발·무기 등 파츠를 조합해 캐릭터를 찍어 냅니다. 17가지 동작, 4방향, 파츠 편집기.</span>
           </button>
           <button className="scenario" onClick={() => setScreen({ kind: 'gallery' })}>
             <strong>도트 에셋 갤러리</strong>

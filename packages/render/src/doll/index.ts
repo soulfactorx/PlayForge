@@ -1,0 +1,12 @@
+export * from './types.js';
+export * from './anims.js';
+export * from './registry.js';
+export * from './compose.js';
+export { RIG, SIZE as DOLL_SIZE, SLOT_Z } from './rig.js';
+export { PartBuilder, part, canvasOf } from './builder.js';
+import { registerParts } from './registry.js';
+import { bodyParts } from './lib-body.js';
+import { headParts } from './lib-head.js';
+import { wearParts } from './lib-wear.js';
+import { itemParts } from './lib-items.js';
+registerParts([...bodyParts(), ...headParts(), ...wearParts(), ...itemParts()]);
