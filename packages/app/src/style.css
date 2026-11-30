@@ -1291,3 +1291,41 @@ button.danger {
 .pick.inline span {
   white-space: nowrap;
 }
+.import {
+  margin-top: 12px;
+}
+.import-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.import-src {
+  max-width: 100%;
+  height: auto;
+  touch-action: none;
+  cursor: crosshair;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: repeating-conic-gradient(var(--check-a) 0 25%, var(--check-b) 0 50%) 0 0 / 16px 16px;
+}
+.import-preview {
+  image-rendering: pixelated;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin: 6px 0;
+  background: repeating-conic-gradient(var(--check-a) 0 25%, var(--check-b) 0 50%) 0 0 / 16px 16px;
+}
+.map-table {
+  border-collapse: collapse;
+  margin: 4px 0;
+}
+.map-table td {
+  padding: 2px 4px;
+}
+.map-table select {
+  max-width: 120px;
+}
+.import .pick input[type='range'] {
+  width: 100%;
+}

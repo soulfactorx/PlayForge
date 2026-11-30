@@ -7,6 +7,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CHANNEL_LABEL, DollAnim, SEG_LABEL, SLOT_LABEL, downloadJson, type AnimKey } from './doll-ui';
 import { pixelsToCanvas } from './draw';
 import { deleteMyPart, saveMyPart } from './store';
+import { ImportPanel, type Overlay } from './ImportPanel';
+import type { Placement } from './image-import';
 import { ThemeToggle } from './theme';
 
 /** 자리별로 주로 쓰는 부위 (앞쪽이 기본) */
@@ -21,8 +23,16 @@ const SLOT_SEGS: Record<Slot, Seg[]> = {
 const VIEW_LABEL: Record<View, string> = { down: '앞', side: '옆 (왼쪽을 봄)', up: '뒤' };
 const VIEW_DIR = { down: 'down', side: 'left', up: 'up' } as const;
 const TONES: [Tone, string][] = [[0, '자동'], [1, '어둡게'], [2, '그늘'], [3, '기본'], [4, '밝게']];
-type Tool = 'pen' | 'eraser' | 'fill' | 'picker';
-const TOOL_LABEL: Record<Tool, string> = { pen: '펜', eraser: '지우개', fill: '채우기', picker: '스포이트' };
+type Tool = 'pen' | 'eraser' | 'fill' | 'picker' | 'move';
+const TOOL_LABEL: Record<Tool, string> = { pen: '펜', eraser: '지우개', fill: '채우기', picker: '스포이트', move: '그림 옮기기' };
+
+/** 가져온 그림을 처음 놓을 자리 (칸 좌표)와 긴 변 칸 수 */
+const ANCHOR: Record<Seg, { at: [number, number]; span: number }> = {
+  head: { at: [16, 10.5], span: 16 }, headBack: { at: [16, 14], span: 18 }, torso: { at: [16, 21.5], span: 12 },
+  torsoBack: { at: [16, 20], span: 22 }, armMain: { at: [21.5, 21.5], span: 8 }, armOff: { at: [10, 21.5], span: 8 },
+  legMain: { at: [18.5, 27.5], span: 7 }, legOff: { at: [13.5, 27.5], span: 7 }, tail: { at: [23, 21], span: 12 },
+  weapon: { at: [20.5, 14], span: 22 }, offhand: { at: [20.5, 22], span: 10 },
+};
 const PREVIEW_ID = '__edit_preview__';
 
 interface Grid {
@@ -88,6 +98,15 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
   const [tone, setTone] = useState<Tone>(0);
   const [mirror, setMirror] = useState(false);
   const [anim, setAnim] = useState<AnimKey>('walk');
+  const [placement, setPlacement] = useState<Placement | null>(null);
+  const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const moving = useRef<[number, number] | null>(null);
+  const cvW = canvasOf(seg).w;
+  // 손 기준 칸(40칸)과 몸 칸(32칸)을 오가면 가져온 그림 위치를 새로 잡는다
+  useEffect(() => {
+    setPlacement(null);
+    setTool((t) => (t === 'move' ? 'pen' : t));
+  }, [cvW]);
   const undo = useRef<Map<string, Grid>[]>([]);
   const ref = useRef<HTMLCanvasElement>(null);
   const painting = useRef(false);
@@ -139,6 +158,18 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
       ctx.globalAlpha = 0.35;
       ctx.drawImage(under, 0, 0, 32 * cell, 32 * cell);
       ctx.globalAlpha = 1;
+    }
+    if (overlay && placement) {
+      // 가져온 그림 (밑그림)
+      ctx.save();
+      ctx.globalAlpha = overlay.opacity;
+      ctx.imageSmoothingEnabled = placement.scale < 1;
+      ctx.translate(placement.cx * cell, placement.cy * cell);
+      ctx.rotate((placement.angle * Math.PI) / 180);
+      ctx.scale((placement.flip ? -1 : 1) * placement.scale * cell, placement.scale * cell);
+      ctx.drawImage(overlay.canvas, -overlay.width / 2, -overlay.height / 2);
+      ctx.restore();
+      ctx.imageSmoothingEnabled = false;
     }
     if (cv.w !== 32) {
       // 손 위치 표시
@@ -240,6 +271,12 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
       const mx = mirrorX(x);
       if (mirror && mx >= 0 && mx < cv.w) px[y * cv.w + mx] = val;
     }, first);
+  };
+
+  /** 칸 좌표 (소수) */
+  const atF = (e: React.PointerEvent): [number, number] => {
+    const r = ref.current!.getBoundingClientRect();
+    return [((e.clientX - r.left) / r.width) * cv.w, ((e.clientY - r.top) / r.height) * cv.h];
   };
 
   const at = (e: React.PointerEvent): [number, number] => {
@@ -429,20 +466,36 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
             height={cv.h * cell}
             aria-label="파츠 그리기 칸"
             onPointerDown={(e) => {
-              painting.current = true;
               ref.current!.setPointerCapture(e.pointerId);
+              if (tool === 'move') {
+                moving.current = atF(e);
+                return;
+              }
+              painting.current = true;
               paintAt(...at(e), true);
             }}
             onPointerMove={(e) => {
+              if (tool === 'move' && moving.current && placement) {
+                const [x, y] = atF(e);
+                const [x0, y0] = moving.current;
+                moving.current = [x, y];
+                setPlacement({ ...placement, cx: placement.cx + x - x0, cy: placement.cy + y - y0 });
+                return;
+              }
               if (painting.current && (tool === 'pen' || tool === 'eraser')) paintAt(...at(e), false);
             }}
             onPointerUp={() => {
               painting.current = false;
+              moving.current = null;
+            }}
+            onWheel={(e) => {
+              if (tool !== 'move' || !placement) return;
+              setPlacement({ ...placement, scale: placement.scale * (e.deltaY < 0 ? 1.06 : 1 / 1.06) });
             }}
           />
           <div className="row wrap">
             <div className="tools" role="group" aria-label="도구">
-              {(Object.keys(TOOL_LABEL) as Tool[]).map((t) => (
+              {(Object.keys(TOOL_LABEL) as Tool[]).filter((t) => t !== 'move' || placement).map((t) => (
                 <button key={t} className={tool === t ? 'on' : ''} onClick={() => setTool(t)}>
                   {TOOL_LABEL[t]}
                 </button>
@@ -502,6 +555,27 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
           </ul>
         </section>
       </div>
+      <ImportPanel
+        key={`${cv.w}x${cv.h}`}
+        gw={cv.w}
+        gh={cv.h}
+        anchor={ANCHOR[seg].at}
+        span={ANCHOR[seg].span}
+        slot={slot}
+        skin={recipe.colors.skin}
+        hair={recipe.colors.hair}
+        hexOf={hexOf}
+        placement={placement}
+        setPlacement={setPlacement}
+        onOverlay={setOverlay}
+        onMoveTool={() => setTool('move')}
+        onApply={(codes, replace) =>
+          update((px) => {
+            if (replace) px.fill(0);
+            for (let i = 0; i < px.length; i++) if (codes[i]) px[i] = codes[i]!;
+          })
+        }
+      />
     </div>
   );
 }
