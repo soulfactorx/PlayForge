@@ -69,4 +69,5 @@ export const FUNCTIONS: Record<string, FnSpec> = {
   move_toward: { kind: 'effect', min: 3, max: 4, doc: 'move_toward(엔티티, x, y, 칸수?) 이동, 도착하면 true' },
   emit: { kind: 'effect', min: 1, max: 2, doc: 'emit("이벤트", 값?) 이벤트 발생' },
   log: { kind: 'effect', min: 1, max: 1, doc: 'log(텍스트) 메시지 기록' },
+  vfx: { kind: 'effect', min: 1, max: 3, doc: 'vfx("효과", 엔티티?) 또는 vfx("효과", x, y): 화면 효과 (게임 상태는 바뀌지 않음)' },
 };

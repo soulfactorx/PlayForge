@@ -4,11 +4,13 @@ import { Game } from './Game';
 import { PACKS, type PackEntry } from './packs';
 import { ThemeToggle } from './theme';
 import { DollStudio } from './DollStudio';
+import { FxStudio } from './FxStudio';
 
 type Screen =
   | { kind: 'menu' }
   | { kind: 'gallery' }
   | { kind: 'studio' }
+  | { kind: 'fx' }
   | { kind: 'game'; rulepack: PackEntry['rulepack']; scenario: PackEntry['scenarios'][number] };
 
 export function App() {
@@ -19,6 +21,7 @@ export function App() {
   }
   if (screen.kind === 'gallery') return <Gallery onExit={() => setScreen({ kind: 'menu' })} />;
   if (screen.kind === 'studio') return <DollStudio onExit={() => setScreen({ kind: 'menu' })} />;
+  if (screen.kind === 'fx') return <FxStudio onExit={() => setScreen({ kind: 'menu' })} />;
 
   return (
     <div className="menu">
@@ -52,6 +55,10 @@ export function App() {
           <button className="scenario" onClick={() => setScreen({ kind: 'studio' })}>
             <strong>캐릭터 공방</strong>
             <span>기준 몸체에 머리·옷·신발·무기 등 파츠를 조합해 캐릭터를 찍어 냅니다. 17가지 동작, 4방향, 파츠 편집기.</span>
+          </button>
+          <button className="scenario" onClick={() => setScreen({ kind: 'fx' })}>
+            <strong>이펙트 공방</strong>
+            <span>불·폭발·마법·날씨·보상 등 픽셀 효과 244종. 색을 바꾸고 캐릭터에 입혀 보고, 시트로 내보내거나 게임에 띄웁니다.</span>
           </button>
           <button className="scenario" onClick={() => setScreen({ kind: 'gallery' })}>
             <strong>도트 에셋 갤러리</strong>

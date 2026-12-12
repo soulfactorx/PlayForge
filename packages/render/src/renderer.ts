@@ -1,6 +1,7 @@
 import type { Entity, Simulation } from '@playforge/core';
 import { PALETTE, TILE, getSprite, spriteVersion, type Resolution, type SpriteDef } from './sprites.js';
 import { snapColor } from './palettes.js';
+import { VfxLayer, loadVfx, vfxLibrary, type VfxHost } from './vfx.js';
 
 type Canvas = HTMLCanvasElement | OffscreenCanvas;
 
@@ -115,6 +116,11 @@ export class MapRenderer {
   hoverTile: { x: number; y: number } | null = null;
 
   private readonly atlas = new Atlas();
+  /** 화면 효과 (pixelfx) */
+  readonly vfx = new VfxLayer();
+  private pendingVfx: { id: string; x?: number; y?: number; entity?: number; at: number }[] = [];
+  private lastPos = new Map<number, [number, number]>();
+  private lastSprite = new Map<number, string>();
   private readonly ctx: CanvasRenderingContext2D;
   private prev = new Map<number, { x: number; y: number }>();
   private moving = new Set<number>();
@@ -326,6 +332,36 @@ export class MapRenderer {
       if (d.e.id === avatarId) this.drawMarker(sx + s / 2, sy - s * 0.15, '#f2d45c', now);
       if (d.e.id === this.selectedId) this.drawBrackets(sx, sy, s);
     }
+
+    // 화면 효과: 규칙의 vfx(...) 요청 → 효과 층 (효과 도트 = 캐릭터 도트 크기)
+    this.lastPos = new Map(drawn.map((d) => [d.e.id, [d.x, d.y] as [number, number]]));
+    this.lastSprite = new Map(drawn.map((d) => [d.e.id, d.key]));
+    for (const r of sim.drainVfx()) this.pendingVfx.push({ ...r, at: now });
+    if (this.pendingVfx.length) {
+      if (!vfxLibrary()) void loadVfx();
+      else {
+        const host = this.vfxHost();
+        for (const r of this.pendingVfx) {
+          if (now - r.at > 1500) continue;
+          const [cx, cy] = this.toWorld(canvas.width / 2, canvas.height / 2);
+          this.vfx.spawn(r.id, r.x ?? Math.floor(cx), r.y ?? Math.floor(cy), host, r.entity);
+        }
+        this.pendingVfx = [];
+      }
+    }
+    this.vfx.render(ctx, canvas.width, canvas.height, now, s / 32, (tx, ty) => this.toScreen(tx, ty), this.vfxHost());
+  }
+
+  private vfxHost(): VfxHost {
+    return {
+      entityPos: (id) => this.lastPos.get(id),
+      entitySprite: (id) => this.lastSprite.get(id),
+    };
+  }
+
+  /** 규칙 없이 화면에 효과를 띄운다 (타일 좌표) */
+  playVfx(id: string, tx: number, ty: number, entity?: number): void {
+    this.pendingVfx.push({ id, x: tx, y: ty, entity, at: performance.now() });
   }
 
   private drawMarker(cx: number, cy: number, color: string, now: number): void {

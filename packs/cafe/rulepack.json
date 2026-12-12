@@ -87,7 +87,8 @@
             "self.state = \"leaving\"",
             "world.lost += 1",
             "world.lost_today += 1",
-            "world.reputation -= 2"
+            "world.reputation -= 2",
+            "vfx(\"ui/exclamation\", self)"
           ]
         }
       ]
@@ -99,6 +100,7 @@
       "if": "self.serving != 0 and self.busy == 1",
       "do": [
         "let c = get(self.serving)",
+        "vfx(\"ui/coin-collect\", c)",
         {
           "if": "c.order == \"latte\"",
           "do": ["world.money += world.price_latte", "world.milk -= 1"],
@@ -219,7 +221,8 @@
       "if": "world.money >= world.hire_cost and count(\"barista\") < 4",
       "do": [
         "world.money -= world.hire_cost",
-        "spawn(\"barista\", world.counter_x - 1 + count(\"barista\"), world.counter_y - 1)",
+        "let b = spawn(\"barista\", world.counter_x - 1 + count(\"barista\"), world.counter_y - 1)",
+        "vfx(\"spawn/poof\", b)",
         "log(\"새 바리스타를 고용했습니다\")"
       ]
     },
@@ -228,14 +231,14 @@
       "label": "휴식 주기",
       "for": "barista",
       "if": "self.busy == 0 and self.resting == 0",
-      "do": ["self.resting = 20"]
+      "do": ["self.resting = 20", "vfx(\"status/sleep\", self)"]
     },
     {
       "id": "train",
       "label": "교육하기",
       "for": "barista",
       "if": "world.money >= world.train_cost and self.skill < 5",
-      "do": ["world.money -= world.train_cost", "self.skill += 1"]
+      "do": ["world.money -= world.train_cost", "self.skill += 1", "vfx(\"ui/level-up\", self)"]
     }
   ],
 

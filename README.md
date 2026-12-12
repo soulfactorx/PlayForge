@@ -41,6 +41,7 @@ packages/core/   시뮬레이션 엔진 (장르 무관)
   src/simulation.ts  틱 진행, 명령, 이벤트, 목표, 저장/불러오기/리플레이
 packages/render/ 도트 렌더러 (해상도 8~256px 10단계, 16색 팔레트, 코드로 생성한 스프라이트, 카메라·보간·선택)
   src/doll/      파츠 조합 캐릭터: 기준 몸체·관절(rig), 동작(anims), 조합기(compose), 기본 파츠(lib-*), 프리셋, 무작위, JSON 저장
+packages/pixelfx/ pixelfx(MIT) 사본: 코드로 그리는 픽셀 효과 244종
 packages/app/    웹 플레이 화면 (React): HUD, 배속, 도트 해상도, 정보·명령 패널, 기록, 룰 편집기, 캐릭터 공방·파츠 편집기, 에셋 갤러리,
                  모바일 가상 방향키·빠른 행동·확대 버튼, 터치 선택·드래그
 packs/cafe/      카페 운영 룰팩 + 시나리오 (관리자 모드)
@@ -100,7 +101,7 @@ tools/           헤드리스 실행기(sim.ts), 테스트용 자동 플레이�
 | 수학·문자 | `min max abs floor ceil round(x, 자릿수?) sqrt pow clamp distance text josa(단어, "이/가")` |
 | 난수 (시드 기반) | `random() random_int(a, b) chance(p) pick(a, b, ...) random_entity("타입", 조건?)` |
 | 조회·집계 | `get(id) exists(id) tile(x, y) count/any/first("타입", 조건?) all("타입", 조건) sum/avg/best("타입", 값, 조건?) nearest("타입", x, y, 조건?)` |
-| 효과 (do 안에서만) | `spawn("타입", x?, y?) destroy(e) move_toward(e, x, y, 칸?) emit("이벤트", 값?) log(텍스트)` |
+| 효과 (do 안에서만) | `spawn("타입", x?, y?) destroy(e) move_toward(e, x, y, 칸?) emit("이벤트", 값?) log(텍스트) vfx("효과", e)` |
 
 ### 캐릭터 공방 (파츠 조합)
 
@@ -118,6 +119,19 @@ tools/           헤드리스 실행기(sim.ts), 테스트용 자동 플레이�
 - **찍어 내기**: 꼬리표 필터(판타지·현대·동물·직업 …)와 검색, 자리 잠금(🔒), 무작위, '여러 명 찍기'(20명), 색은 그대로 두기
 - **저장·내보내기**: 내 캐릭터(게임 속 인물 대신 쓰기), 내 프리셋, 스프라이트 시트 PNG + 위치 JSON(다른 게임용), 조합 JSON,
   내 파츠·프리셋 세트 JSON (가져오기 가능). 모두 이 브라우저(localStorage)에 저장
+
+### 이펙트 공방 (pixelfx)
+
+[pixelfx](https://github.com/patch-gg/pixelfx)(Patch, MIT)의 픽셀 효과 244종을 `packages/pixelfx`에 그대로 넣었다 (코드만, 원본 NOTICE 포함. MIT가 아닌 갤러리 글꼴은 뺐다).
+
+- 이펙트 공방: 21개 분류(한국어 이름), 찾기, 실시간 재생, 색 바꾸기(불꽃·얼음·독·신성·어둠·피·분홍), 좌우 뒤집기, 다른 모양(seed),
+  바탕·확대, **캐릭터에 입히는 효과**(빙결·중독·석화 등)는 내 캐릭터 모양에 입혀 본다, 스프라이트 시트(PNG + Aseprite JSON) 내보내기
+- 게임: 규칙에서 `vfx("ui/coin-collect", self)` 또는 `vfx("weather/rain", x, y)`. 엔티티를 주면 그 엔티티를 따라다닌다.
+  화면에만 그리며 게임 상태·저장·해시에는 들어가지 않는다. 반복 효과는 몇 초 뒤 사라진다
+- 효과의 도트 크기는 캐릭터와 같고(타일 1칸 = 32도트), 게임 팔레트가 있으면 효과 색도 팔레트로 맞춘다
+- 카페: 판매(동전), 바리스타 고용(펑), 교육(레벨 업), 휴식(잠), 기다리다 떠난 손님(느낌표).
+  국가 운영: 일하기(동전), 쉬기(잠), 수련(레벨 업), 기사 서임(축복), 왕위(불꽃놀이), 영지 접수(전리품 빛), 축제(꽃가루), 반란(연막) 등
+- 효과 코드(약 1.1MB)는 처음 쓸 때 따로 불러온다
 
 ### 도트 그림 규칙 (적용한 것)
 
@@ -189,3 +203,9 @@ tools/           헤드리스 실행기(sim.ts), 테스트용 자동 플레이�
   - rules[eat].if: 전역 값 'world.gold'이(가) 정의되지 않았습니다
   - rules[eat].do[1]: 'citizen' 타입에 속성 'mood'이(가) 없습니다
 ```
+
+## 함께 쓴 오픈소스
+
+- [pixelfx](https://github.com/patch-gg/pixelfx) © 2026 Patch, Hugo Duprez · MIT (`packages/pixelfx/LICENSE`, `NOTICE.md`)
+  - 일부 효과는 [Sprite Fusion pixel art VFX](https://www.spritefusion.com/pixel-art-vfx) © 2026 Hugo Duprez (MIT),
+    동작 타이밍은 [Hollow Crown](https://github.com/rehan-remade/hollow-crown) © 2026 rehan-remade (MIT)를 바탕으로 한다

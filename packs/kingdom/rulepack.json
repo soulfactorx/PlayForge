@@ -390,7 +390,8 @@
         "self.loyalty = 40",
         "self.free_days = 0",
         "world.stability -= 8",
-        "log(self.name + \"에서 반란이 일어나 영주를 몰아냈습니다\")"
+        "log(self.name + \"에서 반란이 일어나 영주를 몰아냈습니다\")",
+        "vfx(\"explosions/smoke-bomb\", self)"
       ]
     },
     {
@@ -504,6 +505,7 @@
       "do": [
         "let pay = self.job == \"상인\" ? 5 + self.skill * 3 : (self.job == \"기사\" ? 6 + self.skill * 3 : (self.job == \"학자\" ? 2 + self.skill : 3 + self.skill * 2))",
         "self.gold += pay",
+        "vfx(\"ui/coin-collect\", self)",
         "self.stamina -= 25",
         "self.busy = 4",
         "self.fame += self.job == \"학자\" ? 1.5 : 0.3",
@@ -519,7 +521,8 @@
       "if": "self.busy == 0 and self.stamina < 100",
       "do": [
         "self.busy = 8",
-        "self.resting = true"
+        "self.resting = true",
+        "vfx(\"status/sleep\", self)"
       ]
     },
     {
@@ -534,7 +537,8 @@
         "self.skill += 1",
         "self.stamina -= 30",
         "self.busy = 6",
-        "log(\"수련 끝에 숙련도 \" + self.skill + \" 달성\")"
+        "log(\"수련 끝에 숙련도 \" + self.skill + \" 달성\")",
+        "vfx(\"ui/level-up\", self)"
       ]
     },
     {
@@ -547,7 +551,8 @@
       "do": [
         "self.gold -= 30",
         "self.job = \"상인\"",
-        "log(\"상인이 되었습니다\")"
+        "log(\"상인이 되었습니다\")",
+        "vfx(\"pickups/collect-burst\", self)"
       ]
     },
     {
@@ -559,7 +564,8 @@
       "if": "self.title == \"평민\" and self.job != \"학자\" and self.skill >= 3",
       "do": [
         "self.job = \"학자\"",
-        "log(\"학자가 되었습니다\")"
+        "log(\"학자가 되었습니다\")",
+        "vfx(\"arcane/spell-charge\", self)"
       ]
     },
     {
@@ -574,7 +580,8 @@
         "self.title = \"기사\"",
         "self.job = \"기사\"",
         "self.fame += 10",
-        "log(\"왕도에서 기사로 서임되었습니다!\")"
+        "log(\"왕도에서 기사로 서임되었습니다!\")",
+        "vfx(\"holy/blessing\", self)"
       ]
     },
     {
@@ -614,7 +621,8 @@
         "world.king_house = self.house",
         "let cap = first(\"fief\", it.kind == \"capital\")",
         "cap.owner = self.house",
-        "log(\"왕좌에 올랐습니다! \" + get(self.house).name + \"의 시대가 열립니다\")"
+        "log(\"왕좌에 올랐습니다! \" + get(self.house).name + \"의 시대가 열립니다\")",
+        "vfx(\"explosions/firework-burst\", self)"
       ]
     },
     {
@@ -630,7 +638,8 @@
         "self.free_days = 0",
         "player.title = \"영주\"",
         "get(player.house).prestige += 10",
-        "log(self.name + \"의 영주가 되었습니다!\")"
+        "log(self.name + \"의 영주가 되었습니다!\")",
+        "vfx(\"pickups/loot-beam\", self)"
       ]
     },
     {
@@ -661,7 +670,8 @@
         "get(player.house).gold -= 40",
         "self.loyalty += 15",
         "self.food -= 5",
-        "log(self.name + \"에서 축제를 열었습니다\")"
+        "log(self.name + \"에서 축제를 열었습니다\")",
+        "vfx(\"ui/confetti\", self)"
       ]
     },
     {
@@ -672,7 +682,8 @@
       "if": "player != null and self.owner == player.house and get(player.house).gold >= 60",
       "do": [
         "get(player.house).gold -= 60",
-        "self.food += 40"
+        "self.food += 40",
+        "vfx(\"pickups/collect-burst\", self)"
       ]
     },
     {
@@ -683,7 +694,8 @@
       "if": "player != null and self.owner == player.house and get(player.house).gold >= 30",
       "do": [
         "get(player.house).gold -= 30",
-        "self.garrison += 2"
+        "self.garrison += 2",
+        "vfx(\"holy/divine-shield\", self)"
       ]
     },
     {
@@ -695,7 +707,8 @@
       "do": [
         "player.gold -= 20 + self.skill * 5",
         "self.house = player.house",
-        "log(josa(self.name, \"이/가\") + \" 가신이 되었습니다\")"
+        "log(josa(self.name, \"이/가\") + \" 가신이 되었습니다\")",
+        "vfx(\"holy/halo\", self)"
       ]
     },
     {

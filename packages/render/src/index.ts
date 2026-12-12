@@ -11,3 +11,5 @@ export * from './doll/codec.js';
 export { ramp, mix, hexToRgb, rgbToHex, rgbToOklab, oklabToRgb, type Ramp } from './color.js';
 export { dollSprite, resample } from './sprites.js';
 export * from './palettes.js';
+export * from './vfx.js';
+export { VFX_NAME_KO, VFX_CATEGORY_KO } from './vfx-names.js';

@@ -1352,3 +1352,72 @@ button.danger {
 .art-style select {
   max-width: 100%;
 }
+
+/* ── 이펙트 공방 ── */
+.fx-studio .ws-grid {
+  grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) minmax(280px, 420px);
+}
+@media (max-width: 900px) {
+  .fx-studio .ws-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.fx-studio input[type='search'] {
+  width: 100%;
+}
+.fx-cats {
+  display: grid;
+  gap: 3px;
+  margin-top: 8px;
+}
+.fx-cats button {
+  text-align: left;
+  display: flex;
+  justify-content: space-between;
+}
+.fx-cats button.on,
+.fx-grid button.on {
+  background: var(--accent);
+  border-color: var(--accent-ink);
+  color: var(--on-accent);
+}
+.fx-studio .ws-result > .fx-grid {
+  justify-self: stretch;
+  width: 100%;
+}
+.fx-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 6px;
+}
+.fx-grid button {
+  display: grid;
+  gap: 3px;
+  justify-items: center;
+  padding: 4px;
+  min-width: 0;
+}
+.fx-grid img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  image-rendering: pixelated;
+  background: #14131b;
+  border-radius: 4px;
+}
+.fx-player {
+  max-width: 100%;
+  overflow: auto;
+  margin: 6px 0;
+}
+.fx-player canvas {
+  image-rendering: pixelated;
+  display: block;
+  max-width: 100%;
+  height: auto !important;
+  border-radius: 6px;
+  background: repeating-conic-gradient(var(--check-a) 0 25%, var(--check-b) 0 50%) 0 0 / 16px 16px;
+}
+.fx-credit {
+  margin-top: 12px;
+}

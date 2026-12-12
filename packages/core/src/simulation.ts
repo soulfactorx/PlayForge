@@ -56,6 +56,18 @@ export interface Message {
   text: string;
 }
 
+/** 화면 효과 요청 (그리기 전용: 상태·저장·해시에 들어가지 않는다) */
+export interface VfxRequest {
+  tick: number;
+  /** 효과 이름 (예: "pickups/coin-spin") */
+  id: string;
+  /** 타일 좌표. 없으면 화면 가운데 (날씨·전환 등) */
+  x?: number;
+  y?: number;
+  /** 엔티티에 붙은 효과면 그 엔티티 */
+  entity?: number;
+}
+
 export type Status = 'running' | 'won' | 'lost';
 export interface Outcome {
   goal: string;
@@ -266,6 +278,7 @@ export class Simulation implements CallHost {
   private _status: Status = 'running';
   private _outcome: Outcome | null = null;
   private readonly _messages: Message[] = [];
+  private _vfx: VfxRequest[] = [];
   private readonly _commandLog: LoggedCommand[] = [];
   private pending: Command[] = [];
   private eventQueue: { name: string; value: Value }[] = [];
@@ -388,6 +401,13 @@ export class Simulation implements CallHost {
 
   get outcome(): Outcome | null {
     return this._outcome;
+  }
+
+  /** 쌓인 화면 효과 요청을 꺼낸다 (렌더러가 매 프레임) */
+  drainVfx(): VfxRequest[] {
+    const out = this._vfx;
+    this._vfx = [];
+    return out;
   }
 
   get messages(): readonly Message[] {
@@ -795,6 +815,21 @@ export class Simulation implements CallHost {
       case 'log':
         this.message('log', textOf(ev(0)));
         return null;
+      case 'vfx': {
+        const req: VfxRequest = { tick: this._tick, id: str(0) };
+        if (args.length === 2) {
+          const e = ent(1);
+          req.entity = e.id;
+          req.x = e.props.x as number;
+          req.y = e.props.y as number;
+        } else if (args.length === 3) {
+          req.x = num(1);
+          req.y = num(2);
+        }
+        this._vfx.push(req);
+        if (this._vfx.length > 64) this._vfx.splice(0, this._vfx.length - 64);
+        return null;
+      }
       default:
         throw new ExprRuntimeError(`알 수 없는 함수 '${name}'`, pos);
     }

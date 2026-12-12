@@ -1,0 +1,13 @@
+{
+  "name": "pixelfx",
+  "version": "0.3.1",
+  "description": "patch-gg/pixelfx (MIT) 코드 사본: 코드로 그리는 픽셀 아트 효과 244종",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./src/core/index.js" },
+    "./all": { "types": "./all.d.ts", "default": "./src/fx/index.js" },
+    "./categories": { "types": "./categories.d.ts", "default": "./src/fx/categories.js" }
+  }
+}
