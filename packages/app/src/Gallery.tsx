@@ -1,12 +1,14 @@
 import { ThemeToggle } from './theme';
-import { PALETTE, SPRITES, customSpriteKeys, spriteDataUrl, spriteOverrides } from '@playforge/render';
+import { PALETTE, SPRITES, customSpriteKeys, gamePalette, spriteDataUrl, spriteOverrides } from '@playforge/render';
 import { useMemo, useState } from 'react';
 import { ResolutionPicker, loadResolution, saveResolution } from './settings';
+import { PalettePicker } from './ArtStyle';
 
 export function Gallery({ onExit }: { onExit: () => void }) {
   const [res, setRes] = useState(loadResolution);
-  const items = useMemo(() => Object.keys(SPRITES).map((k) => ({ key: k, url: spriteDataUrl(k, 96, res) })), [res]);
-  const mine = useMemo(() => customSpriteKeys().map((k) => ({ key: k, url: spriteDataUrl(k, 96) })), []);
+  const [pv, setPv] = useState(0);
+  const items = useMemo(() => Object.keys(SPRITES).map((k) => ({ key: k, url: spriteDataUrl(k, 96, res) })), [res, pv]);
+  const mine = useMemo(() => customSpriteKeys().map((k) => ({ key: k, url: spriteDataUrl(k, 96) })), [pv]);
   const ovr = spriteOverrides();
   return (
     <div className="menu">
@@ -26,9 +28,10 @@ export function Gallery({ onExit }: { onExit: () => void }) {
             saveResolution(n);
           }}
         />
+        <PalettePicker onChange={() => setPv((v) => v + 1)} />
       </header>
       <div className="palette">
-        {PALETTE.slice(1).map((c) => (
+        {(gamePalette() ?? (PALETTE.slice(1) as string[])).map((c) => (
           <span key={c} style={{ background: c! }} title={c!} />
         ))}
       </div>

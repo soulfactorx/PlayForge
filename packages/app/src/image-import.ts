@@ -421,3 +421,109 @@ export function convert(
 ): Uint8Array {
   return toCodes(sampleCells(img, mask, pal, pl, gw, gh, opts.fill ?? 0.45), map, channels, opts);
 }
+
+// ─── 확대된 도트 그림 · AI 도트 그림의 격자 찾기 ───────────────────────
+
+export interface Grid {
+  /** 도트 한 칸의 원본 픽셀 수 */
+  size: number;
+  ox: number;
+  oy: number;
+  /** 격자선에 색 경계가 얼마나 모여 있는지 (0~1, 높을수록 확실) */
+  confidence: number;
+}
+
+/** 한 축의 경계 세기: 이웃 열(행)과 색이 크게 다른 칸 수 */
+function edgeProfile(img: RGBA, axis: 'x' | 'y'): Float64Array {
+  const { width: w, height: h, data } = img;
+  const len = axis === 'x' ? w : h;
+  const other = axis === 'x' ? h : w;
+  const out = new Float64Array(len);
+  for (let i = 1; i < len; i++) {
+    let n = 0;
+    for (let j = 0; j < other; j++) {
+      const a = axis === 'x' ? (j * w + i) * 4 : (i * w + j) * 4;
+      const b = axis === 'x' ? (j * w + i - 1) * 4 : ((i - 1) * w + j) * 4;
+      const diff = Math.abs(data[a]! - data[b]!) + Math.abs(data[a + 1]! - data[b + 1]!) + Math.abs(data[a + 2]! - data[b + 2]!) + Math.abs(data[a + 3]! - data[b + 3]!);
+      if (diff > 48) n++;
+    }
+    out[i] = n / other;
+  }
+  return out;
+}
+
+/**
+ * 격자 크기와 시작점을 찾는다. 크기 p마다 경계가 격자선(시작점 o부터 p 간격) 위에 몰린 비율을 잰다.
+ * 진짜 격자와 그 약수(1/2, 1/4 …)는 거의 모든 경계를 담고, 배수는 절반 이하만 담는다.
+ * 그래서 가장 많이 담은 값의 90% 이상을 담는 크기 중 가장 큰 것을 고른다.
+ */
+export function detectGrid(img: RGBA, maxSize = 48): Grid | null {
+  const ex = edgeProfile(img, 'x');
+  const ey = edgeProfile(img, 'y');
+  const tx = ex.reduce((a, b) => a + b, 0);
+  const ty = ey.reduce((a, b) => a + b, 0);
+  if (tx <= 0 || ty <= 0) return null;
+  const offsetFor = (e: Float64Array, total: number, p: number): { o: number; share: number } => {
+    let o = 0;
+    let bestOn = -1;
+    for (let k = 0; k < p; k++) {
+      let on = 0;
+      for (let i = k; i < e.length; i += p) on += e[i]!;
+      if (on > bestOn) {
+        bestOn = on;
+        o = k;
+      }
+    }
+    return { o, share: bestOn / total };
+  };
+  const results: { p: number; ox: number; oy: number; share: number }[] = [];
+  const limit = Math.min(maxSize, Math.floor(Math.min(img.width, img.height) / 3));
+  for (let p = 2; p <= limit; p++) {
+    const fx = offsetFor(ex, tx, p);
+    const fy = offsetFor(ey, ty, p);
+    results.push({ p, ox: fx.o, oy: fy.o, share: (fx.share + fy.share) / 2 });
+  }
+  if (!results.length) return null;
+  const top = Math.max(...results.map((r) => r.share));
+  const pick = results.filter((r) => r.share >= top * 0.9).sort((a, b) => b.p - a.p)[0]!;
+  return { size: pick.p, ox: pick.ox, oy: pick.oy, confidence: pick.share };
+}
+
+/** 격자 칸마다 가장 많은 색 하나로 줄인다 (평균은 없는 색을 만들므로 쓰지 않는다). 반투명은 반 이상이면 불투명 */
+export function snapToGrid(img: RGBA, g: Grid): RGBA {
+  const cw = Math.ceil((img.width - g.ox) / g.size);
+  const ch = Math.ceil((img.height - g.oy) / g.size);
+  const out = new Uint8ClampedArray(Math.max(1, cw) * Math.max(1, ch) * 4);
+  const counts = new Map<number, number>();
+  for (let cy = 0; cy < ch; cy++) {
+    for (let cx = 0; cx < cw; cx++) {
+      counts.clear();
+      let opaque = 0;
+      let all = 0;
+      for (let y = g.oy + cy * g.size; y < Math.min(img.height, g.oy + (cy + 1) * g.size); y++) {
+        for (let x = g.ox + cx * g.size; x < Math.min(img.width, g.ox + (cx + 1) * g.size); x++) {
+          const p = (y * img.width + x) * 4;
+          all++;
+          if (img.data[p + 3]! < 128) continue;
+          opaque++;
+          // 가까운 색은 한 묶음으로 세기 (채널마다 8단계)
+          const k = ((img.data[p]! >> 3) << 10) | ((img.data[p + 1]! >> 3) << 5) | (img.data[p + 2]! >> 3);
+          counts.set(k, (counts.get(k) ?? 0) + 1);
+        }
+      }
+      if (!all || opaque * 2 < all) continue;
+      let bk = 0;
+      let bn = -1;
+      for (const [k, n] of counts) if (n > bn) {
+        bn = n;
+        bk = k;
+      }
+      const o = (cy * cw + cx) * 4;
+      out[o] = ((bk >> 10) & 31) * 8 + 4;
+      out[o + 1] = ((bk >> 5) & 31) * 8 + 4;
+      out[o + 2] = (bk & 31) * 8 + 4;
+      out[o + 3] = 255;
+    }
+  }
+  return { width: Math.max(1, cw), height: Math.max(1, ch), data: out };
+}

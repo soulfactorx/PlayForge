@@ -5,6 +5,7 @@ import { Controls } from './Controls';
 import { fmt, timeText } from './format';
 import type { PackEntry } from './packs';
 import { ResolutionPicker, loadResolution, saveResolution } from './settings';
+import { PalettePicker } from './ArtStyle';
 import { SidePanel } from './SidePanel';
 import { ThemeToggle } from './theme';
 
@@ -305,6 +306,7 @@ export function Game({ rulepack, scenario, onExit }: Props) {
         </div>
         <div className="file">
           <ResolutionPicker value={res} onChange={setRes} />
+          <PalettePicker />
           <ThemeToggle />
           <button onClick={save}>저장</button>
           <button onClick={load}>불러오기</button>

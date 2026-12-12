@@ -64,7 +64,10 @@ export function DollAnim({ recipe, anim, dirs = DIRS, scale = 4, version = 0, la
   useEffect(() => {
     const frames = dirs.map((d) => (sheet.anims[`${name}_${d}`] ?? []).map((f) => pixelsToCanvas(f, 32, 32, sheet.palette)));
     let i = 0;
+    let timer = 0;
+    const durs = sheet.durations[name] ?? [];
     const draw = () => {
+      let k = 0;
       dirs.forEach((_, di) => {
         const c = refs.current[di];
         const fs = frames[di]!;
@@ -74,14 +77,15 @@ export function DollAnim({ recipe, anim, dirs = DIRS, scale = 4, version = 0, la
         ctx.clearRect(0, 0, c.width, c.height);
         // 한 번만 하는 동작은 마지막 프레임에서 잠시 멈춘 뒤 다시
         const n = fs.length;
-        const k = sheet.loop[name] ? i % n : Math.min(n - 1, i % (n + 3));
+        k = sheet.loop[name] ? i % n : Math.min(n - 1, i % (n + 3));
         ctx.drawImage(fs[k]!, 0, 0, c.width, c.height);
       });
       i++;
+      // 프레임마다 다른 길이 (준비·마무리 자세는 길게)
+      timer = window.setTimeout(draw, durs[k] ?? sheet.ms[name] ?? 150);
     };
     draw();
-    const id = window.setInterval(draw, sheet.ms[name] ?? 150);
-    return () => window.clearInterval(id);
+    return () => window.clearTimeout(timer);
   }, [sheet, name, dirs]);
   return (
     <div className="doll-anim">
@@ -101,7 +105,10 @@ export function DollAnim({ recipe, anim, dirs = DIRS, scale = 4, version = 0, la
   );
 }
 
-/** 모든 동작 x 4방향을 한 장의 PNG 시트로 (다른 게임에서 쓰기) + 위치 정보 JSON */
+/**
+ * 모든 동작 x 4방향을 한 장의 PNG 시트로 + Aseprite 형식 JSON (Phaser·Godot·Unity 가져오기 도구가 읽는다).
+ * 줄마다 동작 하나·방향 하나, 프레임마다 길이(ms)와 동작 이름표(frameTags)를 적는다.
+ */
 export function exportSheet(r: Recipe, name: string): { png: string; meta: Record<string, unknown> } {
   const sheet = buildDoll(r);
   const names = Object.keys(sheet.ms).filter((n) => n !== 'action');
@@ -112,13 +119,29 @@ export function exportSheet(r: Recipe, name: string): { png: string; meta: Recor
   c.width = cols * 32;
   c.height = rows.length * 32;
   const ctx = c.getContext('2d')!;
-  const meta: Record<string, unknown> = { name, frameSize: 32, columns: cols, animations: {} as Record<string, unknown> };
+  const frames: Record<string, unknown> = {};
+  const frameTags: { name: string; from: number; to: number; direction: string; repeat?: string }[] = [];
+  let index = 0;
   rows.forEach((row, y) => {
-    row.frames.forEach((f, x) => ctx.drawImage(pixelsToCanvas(f, 32, 32, sheet.palette), x * 32, y * 32));
-    (meta.animations as Record<string, unknown>)[`${row.anim}_${row.dir}`] = {
-      row: y, frames: row.frames.length, ms: sheet.ms[row.anim], loop: sheet.loop[row.anim],
-    };
+    const from = index;
+    row.frames.forEach((f, x) => {
+      ctx.drawImage(pixelsToCanvas(f, 32, 32, sheet.palette), x * 32, y * 32);
+      frames[`${name} ${index}.png`] = {
+        frame: { x: x * 32, y: y * 32, w: 32, h: 32 }, rotated: false, trimmed: false,
+        spriteSourceSize: { x: 0, y: 0, w: 32, h: 32 }, sourceSize: { w: 32, h: 32 },
+        duration: sheet.durations[row.anim]?.[x] ?? sheet.ms[row.anim],
+      };
+      index++;
+    });
+    frameTags.push({ name: `${row.anim}_${row.dir}`, from, to: index - 1, direction: 'forward', ...(sheet.loop[row.anim] ? {} : { repeat: '1' }) });
   });
+  const meta = {
+    frames,
+    meta: {
+      app: 'PlayForge', version: '1', image: `${name}-sheet.png`, format: 'RGBA8888',
+      size: { w: c.width, h: c.height }, scale: '1', frameTags, layers: [], slices: [],
+    },
+  };
   return { png: c.toDataURL('image/png'), meta };
 }
 

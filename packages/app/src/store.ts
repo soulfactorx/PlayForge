@@ -2,8 +2,9 @@
  * 이 브라우저에 저장하는 것들: 내가 만든 파츠, 내 프리셋, 내 캐릭터, 게임 속 인물 교체 규칙.
  */
 import {
-  dollSprite, partFromJson, partToJson, recipeFromJson, registerParts, setCustomSprites, setSpriteOverrides,
-  unregisterPart, type Part, type PartJson, type Preset, type Recipe,
+  PALETTE_PRESETS, dollSprite, partFromJson, partToJson, partsVersion, paletteVersion, recipeFromJson, registerParts,
+  setCustomSprites, setGamePalette, setOutlineStyle, setSpriteOverrides, unregisterPart,
+  type OutlineStyle, type Part, type PartJson, type Preset, type Recipe,
 } from '@playforge/render';
 
 const PARTS = 'playforge.doll.parts';
@@ -121,8 +122,46 @@ export function characterKey(name: string, taken: string[]): string {
   return k;
 }
 
+// ─── 그림 스타일 (게임 팔레트 · 외곽선) ────────────────────────────────
+
+const STYLE = 'playforge.artStyle';
+
+export interface ArtStyle {
+  /** PALETTE_PRESETS의 id 또는 'custom' */
+  palette: string;
+  custom?: { name: string; colors: string[] };
+  outline: OutlineStyle;
+}
+
+export function loadArtStyle(): ArtStyle {
+  const s = read<Partial<ArtStyle>>(STYLE, {});
+  return {
+    palette: typeof s.palette === 'string' ? s.palette : 'free',
+    ...(s.custom && Array.isArray(s.custom.colors) ? { custom: { name: String(s.custom.name ?? '내 팔레트'), colors: s.custom.colors.filter((c) => /^#[0-9a-f]{6}$/i.test(c)) } } : {}),
+    outline: s.outline === 'black' ? 'black' : 'selective',
+  };
+}
+
+export function paletteColors(st: ArtStyle): string[] | null {
+  if (st.palette === 'custom') return st.custom?.colors ?? null;
+  return PALETTE_PRESETS.find((p) => p.id === st.palette)?.colors ?? null;
+}
+
+/** 스타일을 렌더러에 반영하고 저장 */
+export function applyArtStyle(st: ArtStyle, save = true): void {
+  setGamePalette(paletteColors(st));
+  setOutlineStyle(st.outline);
+  if (save) write(STYLE, st);
+}
+
+/** 파츠·팔레트가 바뀌면 오르는 값 (미리보기 다시 그리기) */
+export function dollVersion(): number {
+  return partsVersion() * 1000 + paletteVersion();
+}
+
 /** 앱 시작 시 한 번 */
 export function initStore(): void {
+  applyArtStyle(loadArtStyle(), false);
   registerParts(loadMyParts());
   applyCharacters(loadCharacters(), loadOverrides());
 }

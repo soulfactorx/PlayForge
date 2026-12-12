@@ -1,6 +1,6 @@
 import { CHANNELS } from '@playforge/render';
 import { describe, expect, it } from 'vitest';
-import { bounds, convert, crop, foreground, guessMapping, reduceColors, sampleCells, toCodes, type RGBA } from '../src/image-import';
+import { bounds, convert, crop, detectGrid, foreground, guessMapping, reduceColors, sampleCells, snapToGrid, toCodes, type RGBA } from '../src/image-import';
 
 type C = [number, number, number];
 function canvas(w: number, h: number, bg: C | null): RGBA {
@@ -148,5 +148,37 @@ describe('체크무늬 배경', () => {
     rect(img, 30, 30, 50, 50, [200, 60, 60]);
     const m = foreground(img, 0.1);
     expect(m.reduce((n, v) => n + v, 0)).toBe(400);
+  });
+});
+
+describe('도트 격자 맞추기', () => {
+  it('8배로 확대되고 어긋나게 잘린 도트 그림의 격자를 찾아 원래대로 줄인다', () => {
+    // 6x6 원본 도트 그림
+    const small: C[][] = Array.from({ length: 6 }, (_, y) => Array.from({ length: 6 }, (_, x) => (
+      (x + y) % 3 === 0 ? [200, 60, 60] : x < 3 ? [60, 60, 200] : [242, 212, 92]
+    ) as C));
+    const big = canvas(6 * 8 + 3, 6 * 8 + 5, [255, 255, 255]);
+    for (let y = 0; y < 48; y++) for (let x = 0; x < 48; x++) {
+      // 살짝 흔들린 색 (AI 그림처럼 거의 같은 색들)
+      const [r, g, b] = small[Math.floor(y / 8)]![Math.floor(x / 8)]!;
+      const j = (x * 7 + y * 3) % 5;
+      big.data.set([r + j, g - j, b], ((y + 5) * big.width + x + 3) * 4);
+    }
+    const g = detectGrid(big)!;
+    expect(g.size).toBe(8);
+    expect(g.ox).toBe(3);
+    expect(g.oy).toBe(5);
+    const snapped = snapToGrid(big, g);
+    expect(snapped.width).toBe(6);
+    expect(snapped.height).toBe(6);
+    const at = (x: number, y: number) => Array.from(snapped.data.slice((y * 6 + x) * 4, (y * 6 + x) * 4 + 3));
+    expect(Math.abs(at(0, 0)[0]! - 200)).toBeLessThan(10);
+    expect(Math.abs(at(1, 0)[2]! - 200)).toBeLessThan(10);
+    expect(Math.abs(at(4, 0)[1]! - 212)).toBeLessThan(10);
+  });
+
+  it('격자가 없는 그림은 확실도가 낮거나 못 찾는다', () => {
+    const flat = canvas(40, 40, [120, 120, 120]);
+    expect(detectGrid(flat)).toBeNull();
   });
 });

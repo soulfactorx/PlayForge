@@ -1,6 +1,6 @@
 import {
   CHANNELS, DEFAULT_PQA, FIXED, SEGS, canvasOf, code, decode, dollFrame, mix, partToJson, partsVersion,
-  ramp, registerParts, unregisterPart, type Channel, type Layer, type Part, type Recipe, type Seg, type Slot, type Tone,
+  paletteRamp, registerParts, unregisterPart, type Channel, type Layer, type Part, type Recipe, type Seg, type Slot, type Tone,
   type View, type WeaponKind,
 } from '@playforge/render';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -97,6 +97,7 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
   const [ch, setCh] = useState<Channel>('p');
   const [tone, setTone] = useState<Tone>(0);
   const [mirror, setMirror] = useState(false);
+  const [showLone, setShowLone] = useState(true);
   const [anim, setAnim] = useState<AnimKey>('walk');
   const [placement, setPlacement] = useState<Placement | null>(null);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
@@ -138,7 +139,7 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
     const base = c === 'skin' ? recipe.colors.skin : c === 'hair' ? recipe.colors.hair : c === 'eye' ? recipe.colors.eye
       : c === 'p' || c === 'q' || c === 'a' ? colors[c]
         : c === 'lip' ? mix(recipe.colors.skin, '#8a2f3c', 0.65) : c === 'blush' ? mix(recipe.colors.skin, '#f08ca0', 0.55) : FIXED[c] ?? '#ff00ff';
-    const r = ramp(base);
+    const r = paletteRamp(base);
     return [r.base, r.dark, r.shade, r.base, r.light][t]!;
   };
 
@@ -199,6 +200,32 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
         ctx.fillStyle = 'rgba(255,255,255,0.35)';
         ctx.fillRect((i % cv.w) * cell + cell / 2 - 1, Math.floor(i / cv.w) * cell + cell / 2 - 1, 2, 2);
       }
+    }
+    if (showLone) {
+      // 외톨이 도트: 같은 색 채널과 붙어 있지 않은 한 칸은 잡티로 보이기 쉽다 (덩어리로 묶어 그리기)
+      ctx.strokeStyle = '#e0306a';
+      ctx.lineWidth = 2;
+      const chOf = (v: number) => Math.floor((v - 1) / 5);
+      for (let i = 0; i < grid.length; i++) {
+        const v = grid[i]!;
+        if (!v) continue;
+        const x = i % cv.w;
+        const y = Math.floor(i / cv.w);
+        let alone = true;
+        for (let dy = -1; dy <= 1 && alone; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= cv.w || ny >= cv.h) continue;
+          const n = grid[ny * cv.w + nx]!;
+          if (n && chOf(n) === chOf(v)) {
+            alone = false;
+            break;
+          }
+        }
+        if (alone) ctx.strokeRect(x * cell + 1, y * cell + 1, cell - 2, cell - 2);
+      }
+      ctx.lineWidth = 1;
     }
     ctx.strokeStyle = 'rgba(128,128,128,0.18)';
     ctx.beginPath();
@@ -504,6 +531,10 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
             <label className="check small">
               <input id="pe-mirror" type="checkbox" checked={mirror} onChange={(e) => setMirror(e.target.checked)} />
               <span>좌우 대칭</span>
+            </label>
+            <label className="check small" title="같은 색과 붙어 있지 않은 한 칸 (눈·하이라이트처럼 일부러 둔 것이면 괜찮습니다)">
+              <input id="pe-lone" type="checkbox" checked={showLone} onChange={(e) => setShowLone(e.target.checked)} />
+              <span>외톨이 도트 표시</span>
             </label>
           </div>
           <div className="row wrap">

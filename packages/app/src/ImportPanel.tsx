@@ -2,8 +2,8 @@ import { CHANNELS, code, type Tone } from '@playforge/render';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CHANNEL_LABEL } from './doll-ui';
 import {
-  bounds, convert, crop, foreground, guessMapping, reduceColors,
-  type ChannelName, type Mapping, type Placement, type RGBA, type Rect,
+  bounds, convert, crop, detectGrid, foreground, guessMapping, reduceColors, snapToGrid,
+  type ChannelName, type Grid, type Mapping, type Placement, type RGBA, type Rect,
 } from './image-import';
 
 /** 파일·붙여넣은 그림 → RGBA (긴 변 maxSide로 줄임) */
@@ -80,6 +80,7 @@ export function ImportPanel(p: Props) {
   const [showTrace, setShowTrace] = useState(true);
   const [opacity, setOpacity] = useState(0.5);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
+  const [grid, setGrid] = useState<Grid | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const cropRef = useRef<HTMLCanvasElement>(null);
   const previewRef = useRef<HTMLCanvasElement>(null);
@@ -91,6 +92,7 @@ export function ImportPanel(p: Props) {
       const img = await blobToRGBA(blob);
       setSrc({ img, name });
       setSel(null);
+      setGrid(null);
       setMsg({ text: `${name} (${img.width}×${img.height}) 을 열었습니다. 왼쪽 그림에서 쓸 부분을 끌어 고르세요.` });
     } catch {
       setMsg({ text: '그림을 열지 못했습니다.', bad: true });
@@ -123,7 +125,9 @@ export function ImportPanel(p: Props) {
   };
 
   // 자른 그림 · 전경 · 색 묶음
-  const area = useMemo<RGBA | null>(() => (src ? (sel && sel.w > 1 && sel.h > 1 ? crop(src.img, sel) : src.img) : null), [src, sel]);
+  const cropped = useMemo<RGBA | null>(() => (src ? (sel && sel.w > 1 && sel.h > 1 ? crop(src.img, sel) : src.img) : null), [src, sel]);
+  // 격자 맞추기: 확대된 도트 그림을 원래 크기(1칸 = 1도트)로
+  const area = useMemo<RGBA | null>(() => (cropped && grid ? snapToGrid(cropped, grid) : cropped), [cropped, grid]);
   const mask = useMemo(() => (area ? foreground(area, tol) : null), [area, tol]);
   const pal = useMemo(() => (area && mask ? reduceColors(area, mask, k) : null), [area, mask, k]);
   const pixelArt = Boolean(pal?.exact && area && Math.max(area.width, area.height) <= 64);
@@ -255,15 +259,37 @@ export function ImportPanel(p: Props) {
               }}
             />
             <div className="row wrap">
-              <button onClick={() => setSel(null)}>전체</button>
+              <button onClick={() => { setSel(null); setGrid(null); }}>전체</button>
               <button
                 onClick={() => {
-                  const b = bounds(area, mask!);
+                  if (!cropped) return;
+                  const b = bounds(cropped, foreground(cropped, tol));
                   setSel(sel ? { x: sel.x + b.x, y: sel.y + b.y, w: b.w, h: b.h } : b);
+                  setGrid(null);
                 }}
               >
                 그림 있는 곳에 딱 맞추기
               </button>
+            </div>
+            <div className="row wrap">
+              {grid ? (
+                <button onClick={() => setGrid(null)}>격자 맞추기 취소</button>
+              ) : (
+                <button
+                  onClick={() => {
+                    const g = cropped ? detectGrid(cropped) : null;
+                    if (!g || g.size < 2) {
+                      setMsg({ text: '도트 격자를 찾지 못했습니다. 일반 그림은 그대로 두고 아래에서 크기를 맞추세요.', bad: true });
+                      return;
+                    }
+                    setGrid(g);
+                    setMsg({ text: `도트 한 칸 = ${g.size}픽셀 격자를 찾아 칸마다 가장 많은 색 하나로 줄였습니다 (확실도 ${Math.round(g.confidence * 100)}%).` });
+                  }}
+                  title="크게 확대된 도트 그림이나 AI가 그린 도트풍 그림을 진짜 도트(1칸 = 1색)로"
+                >
+                  도트 격자 맞추기 (확대·AI 도트 그림)
+                </button>
+              )}
             </div>
             <label className="pick">
               <span>배경 지우기 {tol === 0 ? '(안 함)' : Math.round(tol * 100)}</span>
@@ -272,6 +298,7 @@ export function ImportPanel(p: Props) {
             <p className="muted small">
               {area.width}×{area.height}px · {pal.exact ? `원본 색 ${pal.colors.length}개 그대로` : `${pal.colors.length}색으로 줄임`}
               {pixelArt ? ' · 도트 그림으로 보고 1픽셀 = 1칸으로 놓습니다' : ''}
+              {grid ? ` · 격자 ${grid.size}px로 맞춤` : ''}
             </p>
           </div>
 

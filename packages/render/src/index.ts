@@ -10,3 +10,4 @@ export { randomRecipe, rng, EMPTY_CHANCE, SKINS, HAIRS, EYES, CLOTH, type Random
 export * from './doll/codec.js';
 export { ramp, mix, hexToRgb, rgbToHex, rgbToOklab, oklabToRgb, type Ramp } from './color.js';
 export { dollSprite, resample } from './sprites.js';
+export * from './palettes.js';

@@ -4,6 +4,9 @@
  * 앞(front) 자세는 앞모습 기준이고 뒷모습은 좌우를 뒤집어 쓴다. 옆(side) 자세는 왼쪽을 보는 모습 기준.
  * 각도는 도(°). 팔 aM·aO: 앞모습은 바깥쪽으로 들어 올리는 각, 옆모습은 앞으로 휘두르는 각 (음수 = 뒤로).
  * 무기 w: 화면에서 위쪽이 0, 시계 방향이 + (옆모습에서 −90 = 앞쪽 수평). 생략하면 팔을 따라간다.
+ *
+ * 도트 애니메이션 원칙: 프레임 수보다 타이밍. 준비 동작과 마무리 자세는 hold로 조금 더 오래 보여 주고,
+ * 걷기는 6프레임, 가만히 있어도 숨쉬기·눈 깜빡임으로 살아 있게 한다.
  */
 
 export type Fx = 'swoosh' | 'stab' | 'arrow' | 'spark' | 'spark2' | 'hit' | 'dust' | 'heart' | 'tear' | 'anger';
@@ -42,6 +45,10 @@ export interface Pose {
   lie?: boolean;
   /** 맞아서 하얗게 번쩍 */
   flash?: boolean;
+  /** 눈 감기 (깜빡임) */
+  blink?: boolean;
+  /** 이 프레임을 기본 길이의 몇 배로 보여줄지 (자세에 무게 주기) */
+  hold?: number;
 }
 
 export interface AnimDef {
@@ -57,15 +64,28 @@ export interface AnimDef {
 const same = (ps: Pose[]) => ({ front: ps, side: ps });
 
 export const DOLL_ANIMS = {
-  idle: { label: '대기', ms: 480, loop: true, ...same([{}, { bob: 1, tail: 8, wing: 1 }]) },
+  idle: {
+    label: '대기', ms: 240, loop: true,
+    ...same([{ hold: 2.5 }, { bob: 1, tail: 8, wing: 1, hold: 2.5 }, { hold: 2 }, { blink: true, hold: 0.5 }]),
+  },
   walk: {
-    label: '걷기', ms: 140, loop: true,
-    front: [{ mDy: 1, oDy: -1 }, { bob: -1, uO: 2, tail: 8, wing: 1 }, { mDy: -1, oDy: 1, tail: 16 }, { bob: -1, uM: 2, tail: 8, wing: 1 }],
+    label: '걷기', ms: 110, loop: true,
+    // 디딤 → 내려앉음 → 지나감 (반대 발로 한 번 더)
+    front: [
+      { mDy: 1, oDy: -1 },
+      { bob: 1, mDy: 1, oDy: -1, tail: 4 },
+      { bob: -1, uO: 2, tail: 8, wing: 1 },
+      { mDy: -1, oDy: 1, tail: 16 },
+      { bob: 1, mDy: -1, oDy: 1, tail: 12 },
+      { bob: -1, uM: 2, tail: 8, wing: 1 },
+    ],
     side: [
-      { lM: 22, lO: -22, aM: -22, aO: 22 },
-      { bob: -1, uO: 1, tail: 8, wing: 1 },
-      { lM: -22, lO: 22, aM: 22, aO: -22, tail: 16 },
-      { bob: -1, uM: 1, tail: 8, wing: 1 },
+      { lM: 24, lO: -24, aM: -24, aO: 24 },
+      { bob: 1, lM: 14, lO: -14, aM: -14, aO: 14, tail: 4 },
+      { bob: -1, lM: 0, lO: 2, uO: 1, aM: 0, aO: 0, tail: 8, wing: 1 },
+      { lM: -24, lO: 24, aM: 24, aO: -24, tail: 16 },
+      { bob: 1, lM: -14, lO: 14, aM: 14, aO: -14, tail: 12 },
+      { bob: -1, lM: 2, lO: 0, uM: 1, aM: 0, aO: 0, tail: 8, wing: 1 },
     ],
   },
   run: {
@@ -88,13 +108,13 @@ export const DOLL_ANIMS = {
     front: [
       { bob: 2, aM: 20, aO: 20, fx: 'dust' },
       { dy: -4, aM: 120, aO: 120, uM: 1, uO: 1, wing: 2 },
-      { dy: -6, aM: 150, aO: 150, uM: 2, uO: 2, wing: -1 },
+      { dy: -6, aM: 150, aO: 150, uM: 2, uO: 2, wing: -1, hold: 1.8 },
       { bob: 1, aM: 30, aO: 30, fx: 'dust' },
     ],
     side: [
       { bob: 2, tilt: -6, aM: -30, aO: -30, fx: 'dust' },
       { dy: -4, aM: 140, aO: 120, lM: -20, lO: 20, wing: 2 },
-      { dy: -6, aM: 160, aO: 150, lM: 25, lO: 35, uM: 1, uO: 1, wing: -1 },
+      { dy: -6, aM: 160, aO: 150, lM: 25, lO: 35, uM: 1, uO: 1, wing: -1, hold: 1.8 },
       { bob: 1, aM: 20, aO: 20, fx: 'dust' },
     ],
   },
@@ -107,24 +127,24 @@ export const DOLL_ANIMS = {
     label: '베기', ms: 110, loop: true,
     front: [
       { aM: 110, w: -70, bob: -1 },
-      { aM: 145, w: -40, bob: -1 },
+      { aM: 145, w: -40, bob: -1, hold: 1.5 },
       { aM: 10, w: 125, bob: 1, fx: 'swoosh' },
-      { aM: 30, w: 75 },
+      { aM: 30, w: 75, hold: 2 },
     ],
     side: [
       { aM: 165, w: 15 },
-      { aM: 185, w: 30, tilt: 3 },
+      { aM: 185, w: 30, tilt: 3, hold: 1.5 },
       { aM: 60, w: -125, tilt: -8, dx: -1, fx: 'swoosh' },
-      { aM: 40, w: -145, tilt: -4 },
+      { aM: 40, w: -145, tilt: -4, hold: 2 },
     ],
   },
   attack_thrust: {
     label: '찌르기', ms: 100, loop: true,
-    front: [{ aM: 25, w: 150, mDy: -2 }, { aM: 0, w: 178, mDy: 2, bob: 1, fx: 'stab' }, { aM: 0, w: 178, mDy: 2, bob: 1 }, { aM: 15, w: 160 }],
+    front: [{ aM: 25, w: 150, mDy: -2 }, { aM: 0, w: 178, mDy: 2, bob: 1, fx: 'stab' }, { aM: 0, w: 178, mDy: 2, bob: 1, hold: 2 }, { aM: 15, w: 160 }],
     side: [
       { aM: 10, w: -90, dx: 1 },
       { aM: 80, w: -90, dx: -2, tilt: -6, fx: 'stab' },
-      { aM: 85, w: -90, dx: -2, tilt: -6 },
+      { aM: 85, w: -90, dx: -2, tilt: -6, hold: 2 },
       { aM: 40, w: -90 },
     ],
   },
@@ -140,13 +160,13 @@ export const DOLL_ANIMS = {
   },
   hurt: {
     label: '피격', ms: 120, loop: true,
-    front: [{ flash: true, hy: -1, bob: 1, aM: 30, aO: 30, fx: 'hit' }, { bob: 1 }],
-    side: [{ flash: true, dx: 2, tilt: 8, hr: 10, aM: -30, aO: -30, fx: 'hit' }, { dx: 1, tilt: 4 }],
+    front: [{ flash: true, hy: -1, bob: 1, aM: 30, aO: 30, fx: 'hit', blink: true }, { bob: 1, hold: 2 }],
+    side: [{ flash: true, dx: 2, tilt: 8, hr: 10, aM: -30, aO: -30, fx: 'hit', blink: true }, { dx: 1, tilt: 4, hold: 2 }],
   },
   die: {
     label: '쓰러짐', ms: 200, loop: false,
-    front: [{ flash: true, hy: -1, bob: 1, aM: 30, aO: 30 }, { dy: 2, uM: 2, uO: 2, bob: 2, hy: 1, aM: 10, aO: 10 }, { lie: true }, { lie: true }],
-    side: [{ flash: true, dx: 2, tilt: 8, hr: 10, aM: -30, aO: -30 }, { dy: 2, tilt: -20, lM: 40, lO: 30, hy: 1 }, { lie: true }, { lie: true }],
+    front: [{ flash: true, hy: -1, bob: 1, aM: 30, aO: 30, blink: true }, { dy: 2, uM: 2, uO: 2, bob: 2, hy: 1, aM: 10, aO: 10, blink: true }, { lie: true, blink: true }, { lie: true, blink: true, hold: 4 }],
+    side: [{ flash: true, dx: 2, tilt: 8, hr: 10, aM: -30, aO: -30, blink: true }, { dy: 2, tilt: -20, lM: 40, lO: 30, hy: 1, blink: true }, { lie: true, blink: true }, { lie: true, blink: true, hold: 4 }],
   },
   pickup: {
     label: '줍기', ms: 160, loop: true,
@@ -155,7 +175,7 @@ export const DOLL_ANIMS = {
   },
   use: {
     label: '사용', ms: 160, loop: true,
-    front: [{ aM: 90, w: -20 }, { aM: 160, w: 0, dy: -1, fx: 'spark' }, { aM: 160, w: 0 }],
+    front: [{ aM: 90, w: -20 }, { aM: 160, w: 0, dy: -1, fx: 'spark' }, { aM: 160, w: 0, hold: 2 }],
     side: [{ aM: 100, w: -40 }, { aM: 170, w: 0, fx: 'spark' }, { aM: 170, w: 0 }],
   },
   work: {

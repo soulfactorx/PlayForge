@@ -1329,3 +1329,26 @@ button.danger {
 .import .pick input[type='range'] {
   width: 100%;
 }
+.grayscale canvas {
+  filter: grayscale(1);
+}
+.pal-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  margin: 4px 0;
+}
+.pal-strip span {
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+}
+.art-style {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.art-style select {
+  max-width: 100%;
+}

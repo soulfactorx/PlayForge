@@ -15,6 +15,7 @@ export type Resolution = (typeof RESOLUTIONS)[number];
 
 import { DOLL_ANIMS, DOLL_SIZE, buildDoll, partsVersion, type DollSheet, type Recipe } from './doll/index.js';
 import { getPreset } from './doll/presets.js';
+import { paletteVersion } from './palettes.js';
 
 /** PlayForge 기본 팔레트 (0 = 투명) */
 export const PALETTE: readonly (string | null)[] = [
@@ -55,6 +56,8 @@ export interface SpriteDef {
   buildAnims?: (n: number) => Record<string, Frame[]>;
   /** 동작별 프레임 시간 (예: { walk: 140 }) */
   animMs?: Record<string, number>;
+  /** 동작별 프레임마다의 길이 (ms). 있으면 animMs보다 먼저 쓴다 */
+  animDurations?: Record<string, number[]>;
   /** 프레임당 ms (애니메이션) */
   frameMs: number;
   /** 발밑 그림자를 그릴지 (사람·건물) */
@@ -438,9 +441,10 @@ export function dollSprite(recipe: Recipe): SpriteDef {
   let sheet: DollSheet | null = null;
   let builtAt = -1;
   const get = () => {
-    if (!sheet || builtAt !== partsVersion()) {
+    const v = partsVersion() + paletteVersion();
+    if (!sheet || builtAt !== v) {
       sheet = buildDoll(recipe, [...GAME_ANIMS]);
-      builtAt = partsVersion();
+      builtAt = v;
     }
     return sheet;
   };
@@ -454,6 +458,9 @@ export function dollSprite(recipe: Recipe): SpriteDef {
     frameMs: DOLL_ANIMS.idle.ms,
     get animMs() {
       return get().ms;
+    },
+    get animDurations() {
+      return get().durations;
     },
     shadow: true,
   };
@@ -512,7 +519,7 @@ let version = 0;
 
 /** 바뀔 때마다 증가 (렌더러 캐시 무효화) */
 export function spriteVersion(): number {
-  return version;
+  return version + paletteVersion();
 }
 
 /** 고정 크기·자체 팔레트를 가진 사용자 스프라이트 */

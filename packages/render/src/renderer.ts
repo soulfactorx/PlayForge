@@ -1,5 +1,6 @@
 import type { Entity, Simulation } from '@playforge/core';
 import { PALETTE, TILE, getSprite, spriteVersion, type Resolution, type SpriteDef } from './sprites.js';
+import { snapColor } from './palettes.js';
 
 type Canvas = HTMLCanvasElement | OffscreenCanvas;
 
@@ -57,8 +58,10 @@ function toCanvas(f: Uint8Array, palette: readonly (string | null)[]): Canvas {
   const ctx = c.getContext('2d') as CanvasRenderingContext2D;
   const img = ctx.createImageData(m, m);
   for (let i = 0; i < f.length; i++) {
-    const hex = palette[f[i]!];
-    if (!hex) continue;
+    const raw = palette[f[i]!];
+    if (!raw) continue;
+    // 게임 팔레트가 정해져 있으면 마지막에 모든 색을 그 안의 색으로
+    const hex = snapColor(raw);
     img.data[i * 4] = parseInt(hex.slice(1, 3), 16);
     img.data[i * 4 + 1] = parseInt(hex.slice(3, 5), 16);
     img.data[i * 4 + 2] = parseInt(hex.slice(5, 7), 16);
@@ -295,8 +298,20 @@ export class MapRenderer {
       const animFrames = def.buildAnims ? this.atlas.anim(d.key, n, animName) : null;
       if (animFrames) {
         // 틀 캐릭터: 바라보는 방향 + 걷기/대기
-        const ms = def.animMs?.[moving ? 'walk' : 'idle'] ?? def.frameMs;
-        src = animFrames[Math.floor((now + d.e.id * 97) / ms) % animFrames.length] as HTMLCanvasElement;
+        const which = moving ? 'walk' : 'idle';
+        const durs = def.animDurations?.[which];
+        const t = now + d.e.id * 97;
+        if (durs && durs.length === animFrames.length) {
+          // 프레임마다 다른 길이 (자세를 잠시 멈추는 프레임)
+          const total = durs.reduce((a, b) => a + b, 0);
+          let r = t % total;
+          let fi = 0;
+          while (fi < durs.length - 1 && r >= durs[fi]!) r -= durs[fi++]!;
+          src = animFrames[fi] as HTMLCanvasElement;
+        } else {
+          const ms = def.animMs?.[which] ?? def.frameMs;
+          src = animFrames[Math.floor(t / ms) % animFrames.length] as HTMLCanvasElement;
+        }
       } else {
         // 사람은 움직일 때만 걷기 프레임, 건물·타일형은 자체 애니메이션
         const animated = canvases.length > 1 && (!def.shadow || moving);

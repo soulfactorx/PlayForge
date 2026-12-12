@@ -1,14 +1,15 @@
 import {
-  CLOTH, EMPTY_CHANCE, EYES, HAIRS, PRESETS, SKINS, SLOTS, allTags, getPart, listParts, partToJson, partsVersion,
+  CLOTH, EMPTY_CHANCE, EYES, HAIRS, PRESETS, SKINS, SLOTS, allTags, dollFrame, gamePalette, getPart, listParts, partToJson,
   randomRecipe, recipeFromJson, setFromJson, type Part, type Preset, type Recipe, type Slot,
 } from '@playforge/render';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ANIM_KEYS, DollAnim, DollThumb, SLOT_LABEL, animLabel, download, downloadJson, exportSheet, type AnimKey,
 } from './doll-ui';
+import { ArtStylePanel } from './ArtStyle';
 import { PartEditor } from './PartEditor';
 import {
-  REPLACE_TARGETS, applyCharacters, characterKey, importParts, loadCharacters, loadMyParts, loadMyPresets, loadOverrides,
+  REPLACE_TARGETS, applyCharacters, characterKey, dollVersion, importParts, loadCharacters, loadMyParts, loadMyPresets, loadOverrides,
   saveCharacters, saveMyPresets, saveOverrides, type SavedCharacter,
 } from './store';
 import { ThemeToggle } from './theme';
@@ -33,7 +34,9 @@ function partChannels(p: Part | undefined): ('p' | 'q' | 'a')[] {
   return (['p', 'q', 'a'] as const).filter((ch) => used.has(['skin', 'hair', 'eye', 'p', 'q', 'a'].indexOf(ch)));
 }
 
-function Swatches({ value, colors, onChange, label }: { value: string; colors: readonly string[]; onChange: (c: string) => void; label: string }) {
+function Swatches({ value, colors: own, onChange, label }: { value: string; colors: readonly string[]; onChange: (c: string) => void; label: string }) {
+  // 게임 팔레트가 있으면 그 색들만 보여 준다
+  const colors = gamePalette() ?? own;
   return (
     <div className="swatch-row">
       <span className="small">{label}</span>
@@ -45,6 +48,12 @@ function Swatches({ value, colors, onChange, label }: { value: string; colors: r
       </div>
     </div>
   );
+}
+
+/** 한 프레임에 쓰인 색 수 (외곽선 포함) */
+function colorCount(r: Recipe, _v: number): number {
+  const f = dollFrame(r, 'idle', 'down', 0);
+  return new Set(Array.from(f.px).filter(Boolean)).size;
 }
 
 export function DollStudio({ onExit }: { onExit: () => void }) {
@@ -64,7 +73,8 @@ export function DollStudio({ onExit }: { onExit: () => void }) {
   const [overrides, setOverrides] = useState<Record<string, string>>(loadOverrides);
   const [target, setTarget] = useState('hero');
   const [editing, setEditing] = useState<{ part?: Part; slot: Slot } | null>(null);
-  const [version, setVersion] = useState(partsVersion);
+  const [version, setVersion] = useState(dollVersion);
+  const [gray, setGray] = useState(false);
   const [msg, setMsg] = useState<{ text: string; bad?: boolean } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -157,7 +167,7 @@ export function DollStudio({ onExit }: { onExit: () => void }) {
         const next = [...myPresets, ...set.presets];
         setMyPresets(next);
         saveMyPresets(next);
-        setVersion(partsVersion());
+        setVersion(dollVersion());
         setMsg({ text: `세트를 가져왔습니다: 파츠 ${set.parts.length}개, 프리셋 ${set.presets.length}개.` });
       } else {
         setRecipe(recipeFromJson((data as { recipe?: unknown }).recipe ?? data));
@@ -183,7 +193,7 @@ export function DollStudio({ onExit }: { onExit: () => void }) {
         part={editing.part}
         onClose={(saved) => {
           setEditing(null);
-          setVersion(partsVersion());
+          setVersion(dollVersion());
           if (saved) {
             setSlot(saved.slot);
             setPart(saved.slot, saved.id);
@@ -213,7 +223,16 @@ export function DollStudio({ onExit }: { onExit: () => void }) {
       <div className="ws-grid">
         <section className="ws-card">
           <h2>미리보기</h2>
-          <DollAnim recipe={recipe} anim={anim} scale={3} version={version} />
+          <div className={gray ? 'grayscale' : ''}>
+            <DollAnim recipe={recipe} anim={anim} scale={3} version={version} />
+          </div>
+          <div className="row wrap small">
+            <label className="check small">
+              <input id="ds-gray" type="checkbox" checked={gray} onChange={(e) => setGray(e.target.checked)} />
+              <span>흑백으로 보기 (명암만으로 잘 보이는지)</span>
+            </label>
+            <span className="muted">색 {colorCount(recipe, version)}개</span>
+          </div>
           <div className="anim-chips">
             {ANIM_KEYS.map((a) => (
               <button key={a} className={anim === a ? 'on' : ''} onClick={() => setAnim(a)}>
@@ -336,6 +355,8 @@ export function DollStudio({ onExit }: { onExit: () => void }) {
         </section>
 
         <section className="ws-card">
+          <h2>그림 스타일</h2>
+          <ArtStylePanel onChange={() => setVersion(dollVersion())} />
           <h2>색</h2>
           <Swatches label="피부" value={recipe.colors.skin} colors={SKINS} onChange={(c) => setRecipe((r) => ({ ...r, colors: { ...r.colors, skin: c } }))} />
           <Swatches label="머리색" value={recipe.colors.hair} colors={HAIRS} onChange={(c) => setRecipe((r) => ({ ...r, colors: { ...r.colors, hair: c } }))} />

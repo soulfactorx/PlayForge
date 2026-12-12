@@ -2,7 +2,8 @@
  * 파츠 조합 → 프레임. 부위마다 관절 변환(이동·회전)을 계산해 파츠 레이어를 놓고,
  * 명암·부위 경계·외곽선·효과를 입힌다. 회전은 Scale2x 두 번(4배)으로 키운 뒤 뽑아 도트가 덜 깨지게 한다.
  */
-import { mix, ramp, type Ramp } from '../color.js';
+import { mix, type Ramp } from '../color.js';
+import { outlineStyle, paletteRamp, snapColor } from '../palettes.js';
 import { DOLL_ANIMS, type AnimDef, type DollAnim, type Fx, type Pose } from './anims.js';
 import { getPart } from './registry.js';
 import { ID, RIG, SIZE, SLOT_Z, apply, invert, mul, rotateAbout, translate, type Mat, type P2 } from './rig.js';
@@ -273,7 +274,7 @@ function drawFx(out: Uint8Array, pal: PaletteBuilder, fx: Fx, view: View, f: Fra
   const set = (x: number, y: number, hex: string) => {
     const xi = Math.round(x);
     const yi = Math.round(y);
-    if (xi >= 0 && yi >= 0 && xi < S && yi < S) out[yi * S + xi] = pal.idx(hex);
+    if (xi >= 0 && yi >= 0 && xi < S && yi < S) out[yi * S + xi] = pal.idx(snapColor(hex));
   };
   const flip = view === 'up';
   const arc = (cx: number, cy: number, from: number, to: number, r: number) => {
@@ -352,6 +353,8 @@ export interface DollSheet {
   /** `${동작}_${방향}` → 32x32 프레임들 */
   anims: Record<string, Uint8Array[]>;
   ms: Record<string, number>;
+  /** 프레임마다의 길이 (ms): 자세를 잠시 멈추는 프레임은 길다 */
+  durations: Record<string, number[]>;
   loop: Record<string, boolean>;
 }
 
@@ -392,6 +395,18 @@ function finishFrame(r: Recipe, rp: ResolvedParts, pal: PaletteBuilder, view: Vi
     seg = shift(seg);
     dark.set(shift(d2));
   }
+  if (pose.blink && view !== 'up') {
+    // 눈 깜빡임: 눈 자리의 도트를 피부로 덮고 맨 아래 줄만 어두운 선으로
+    const eyeSlot = SLOTS.indexOf('eyes') + 1;
+    const skin = 1 + CHANNELS.indexOf('skin') * 5 + 3;
+    const lid = 1 + CHANNELS.indexOf('eye') * 5 + 1;
+    const next = new Uint8Array(val);
+    for (let i = 0; i < S * S; i++) {
+      if (slot[i] !== eyeSlot || !val[i]) continue;
+      next[i] = i + S < S * S && slot[i + S] === eyeSlot && val[i + S] ? skin : lid;
+    }
+    val = next;
+  }
   const far = view === 'side' ? new Set([SEG_IDX.armOff, SEG_IDX.legOff]) : new Set<number>();
   const out = new Uint8Array(S * S);
   for (let i = 0; i < S * S; i++) {
@@ -402,20 +417,35 @@ function finishFrame(r: Recipe, rp: ResolvedParts, pal: PaletteBuilder, view: Vi
     if (far.has(seg[i]!)) t = Math.max(1, t - 1);
     if (dark[i]) t = t <= 2 ? 1 : 2;
     const sl = slot[i] ? SLOTS[slot[i]! - 1] : undefined;
-    let hex = ramp(colorOf(r, rp, ch, sl))[TONE_KEY[t]!];
-    if (pose.flash) hex = mix(hex, '#ffffff', 0.65);
+    let hex = paletteRamp(colorOf(r, rp, ch, sl))[TONE_KEY[t]!];
+    if (pose.flash) hex = snapColor(mix(hex, '#ffffff', 0.65));
     out[i] = pal.idx(hex);
   }
-  // 외곽선
-  const o = pal.idx(OUTLINE);
-  const add: number[] = [];
+  // 외곽선: 검정 또는 선택적 외곽선 (빛 받는 왼쪽 위는 옆 색의 어두운 색, 그늘 쪽은 검정에 가깝게)
+  const ink = snapColor(OUTLINE);
+  const o = pal.idx(ink);
+  const selective = outlineStyle() === 'selective';
+  const add: [number, number][] = [];
   for (let i = 0; i < S * S; i++) {
     if (out[i]) continue;
     const x = i % S;
-    const n = [x > 0 ? out[i - 1] : 0, x < S - 1 ? out[i + 1] : 0, i >= S ? out[i - S] : 0, i < S * S - S ? out[i + S] : 0];
-    if (n.some((v) => v && v !== o)) add.push(i);
+    // 이웃: 왼쪽, 오른쪽, 위, 아래
+    const L = x > 0 ? out[i - 1]! : 0;
+    const R = x < S - 1 ? out[i + 1]! : 0;
+    const U = i >= S ? out[i - S]! : 0;
+    const D = i < S * S - S ? out[i + S]! : 0;
+    if (![L, R, U, D].some((v) => v && v !== o)) continue;
+    if (!selective) {
+      add.push([i, o]);
+      continue;
+    }
+    // 그림의 아래·오른쪽 바깥 = 그늘 쪽
+    const shadow = (U && U !== o) || (L && L !== o);
+    const nb = [D, R, U, L].find((v) => v && v !== o)!;
+    const r2 = paletteRamp(pal.colors[nb]!);
+    add.push([i, pal.idx(shadow ? snapColor(mix(r2.dark, OUTLINE, 0.75)) : r2.dark)]);
   }
-  for (const i of add) out[i] = o;
+  for (const [i, c] of add) out[i] = c;
   if (pose.fx) drawFx(out, pal, pose.fx, view, f, Boolean(rp.bySlot.weapon));
   return out;
 }
@@ -446,7 +476,7 @@ export function attackAnim(kind: WeaponKind): keyof typeof DOLL_ANIMS {
 export function buildDoll(r: Recipe, only?: DollAnim[]): DollSheet {
   const rp = resolveParts(r);
   const pal = new PaletteBuilder();
-  const sheet: DollSheet = { palette: pal.colors, anims: {}, ms: {}, loop: {} };
+  const sheet: DollSheet = { palette: pal.colors, anims: {}, ms: {}, durations: {}, loop: {} };
   const names = (only ?? (Object.keys(DOLL_ANIMS) as DollAnim[])).filter((n) => n !== 'attack' && n !== 'action') as (keyof typeof DOLL_ANIMS)[];
   const want = new Set(names);
   if (!only || only.includes('attack') || only.includes('action')) want.add(attackAnim(rp.weapon));
@@ -460,6 +490,7 @@ export function buildDoll(r: Recipe, only?: DollAnim[]): DollSheet {
     sheet.anims[`${name}_left`] = left;
     sheet.anims[`${name}_right`] = left.map(mirror);
     sheet.ms[name] = def.ms;
+    sheet.durations[name] = def.front.map((p) => Math.round(def.ms * (p.hold ?? 1)));
     sheet.loop[name] = def.loop;
   }
   // 무기에 맞는 공격을 attack·action 이름으로도 (게임은 action을 쓴다)
@@ -469,6 +500,7 @@ export function buildDoll(r: Recipe, only?: DollAnim[]): DollSheet {
       if (only && !only.includes(alias as DollAnim)) continue;
       for (const d of ['down', 'up', 'left', 'right']) sheet.anims[`${alias}_${d}`] = sheet.anims[`${atk}_${d}`]!;
       sheet.ms[alias] = sheet.ms[atk]!;
+      sheet.durations[alias] = sheet.durations[atk]!;
       sheet.loop[alias] = true;
     }
   }
