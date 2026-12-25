@@ -23,6 +23,7 @@ export interface FxMeta {
 export interface FxModule {
   meta: FxMeta;
   act?: unknown;
+  draw?: unknown;
 }
 export interface FxActor {
   mask: { w: number; h: number; data: Uint8Array };

@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@playforge/core": "workspace:*",
-    "pixelfx": "workspace:*"
+    "pixelfx": "workspace:*",
+    "codixel": "workspace:*"
   }
 }

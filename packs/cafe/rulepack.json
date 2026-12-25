@@ -53,6 +53,13 @@
         "serving": { "default": 0, "int": true, "label": "응대 중인 손님" },
         "resting": { "default": 0, "min": 0, "int": true, "label": "남은 휴식 시간" }
       }
+    },
+    "cat": {
+      "label": "카페 고양이",
+      "sprite": "pet/cat_orange",
+      "props": {
+        "petted": { "default": 0, "min": 0, "int": true, "label": "쓰다듬은 횟수" }
+      }
     }
   },
 
@@ -157,6 +164,16 @@
       ]
     },
     {
+      "id": "cat_stroll",
+      "label": "고양이 산책",
+      "for": "cat",
+      "every": 5,
+      "do": [
+        "let spot = floor(time.tick / 90) % 4",
+        "move_toward(self, 1 + spot * 3, 4 + spot % 2 * 2)"
+      ]
+    },
+    {
       "id": "low_beans_warning",
       "label": "원두 부족 알림",
       "every": 60,
@@ -232,6 +249,12 @@
       "for": "barista",
       "if": "self.busy == 0 and self.resting == 0",
       "do": ["self.resting = 20", "vfx(\"status/sleep\", self)"]
+    },
+    {
+      "id": "pet_cat",
+      "label": "쓰다듬기",
+      "for": "cat",
+      "do": ["self.petted += 1", "vfx(\"pvfx/status/charm-hearts\", self)"]
     },
     {
       "id": "train",

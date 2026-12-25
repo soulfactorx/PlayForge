@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CHANNEL_LABEL } from './doll-ui';
 import {
   bounds, convert, crop, detectGrid, foreground, guessMapping, reduceColors, snapToGrid,
-  type ChannelName, type Grid, type Mapping, type Placement, type RGBA, type Rect,
+  type ChannelName, type Grid, type Mapping, type SampleMode, type Placement, type RGBA, type Rect,
 } from './image-import';
 
 /** 파일·붙여넣은 그림 → RGBA (긴 변 maxSide로 줄임) */
@@ -76,6 +76,8 @@ export function ImportPanel(p: Props) {
   const [map, setMap] = useState<Mapping[]>([]);
   const [dropOutline, setDropOutline] = useState(true);
   const [fill, setFill] = useState(0.45);
+  const [mode, setMode] = useState<SampleMode>('ink');
+  const [clean, setClean] = useState(true);
   const [replace, setReplace] = useState(false);
   const [showTrace, setShowTrace] = useState(true);
   const [opacity, setOpacity] = useState(0.5);
@@ -176,8 +178,8 @@ export function ImportPanel(p: Props) {
   // 변환 결과 미리보기
   const codes = useMemo(() => {
     if (!area || !mask || !pal || !p.placement || !map.length) return null;
-    return convert(area, mask, pal, map, p.placement, p.gw, p.gh, CHANNELS, { fill, dropOutline });
-  }, [area, mask, pal, map, p.placement, p.gw, p.gh, fill, dropOutline]);
+    return convert(area, mask, pal, map, p.placement, p.gw, p.gh, CHANNELS, { fill, dropOutline, mode, clean });
+  }, [area, mask, pal, map, p.placement, p.gw, p.gh, fill, dropOutline, mode, clean]);
   useEffect(() => {
     const c = previewRef.current;
     if (!c || !codes) return;
@@ -395,6 +397,18 @@ export function ImportPanel(p: Props) {
                 })}
               </tbody>
             </table>
+            <label className="pick">
+              <span>칸 색 고르기</span>
+              <select id="imp-mode" value={mode} onChange={(e) => setMode(e.target.value as SampleMode)}>
+                <option value="ink">가장 많은 색 + 가는 선 살리기</option>
+                <option value="crisp">가장 많은 색</option>
+                <option value="center">칸 가운데 색 (도트 그림)</option>
+              </select>
+            </label>
+            <label className="check small">
+              <input id="imp-clean" type="checkbox" checked={clean} onChange={(e) => setClean(e.target.checked)} />
+              <span>비슷한 색 잡티 정리 (눈·하이라이트는 남김)</span>
+            </label>
             <label className="check small">
               <input id="imp-outline" type="checkbox" checked={dropOutline} onChange={(e) => setDropOutline(e.target.checked)} />
               <span>바깥 검은 선 빼기 (외곽선은 자동으로 그려짐)</span>

@@ -29,3 +29,15 @@ export function entityName(sim: Simulation, id: number): string {
   const label = sim.pack.types[e.type]?.label ?? e.type;
   return typeof e.props.name === 'string' && e.props.name ? `${e.props.name} (${label})` : `${label} #${id}`;
 }
+
+/**
+ * 하늘빛을 정할 시각 0~24 (null = 조명 끔).
+ * 자동은 게임 시계를 따르되, 하루가 30초도 안 되는 게임은 화면이 번쩍거리므로 늘 낮으로 둔다.
+ */
+export function skyHour(sim: Simulation, mode: 'auto' | 'day' | 'dusk' | 'night'): number | null {
+  if (mode !== 'auto') return { day: null, dusk: 19.2, night: 0 }[mode];
+  const clock = sim.pack.ui.clock;
+  const tpd = sim.pack.time.ticksPerDay;
+  if (!clock || tpd / sim.pack.ui.ticksPerSecond < 30) return null;
+  return ((clock.start + (sim.tick % tpd) * clock.minutesPerTick) % 1440) / 60;
+}

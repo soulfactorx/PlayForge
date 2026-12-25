@@ -50,3 +50,24 @@ export function ResolutionPicker({ value, onChange }: { value: Resolution; onCha
     </label>
   );
 }
+
+/** 하늘빛: 자동(게임 시각) 또는 고정 시각 */
+export const LIGHTS = { auto: '자동', day: '낮', dusk: '노을', night: '밤' } as const;
+export type LightMode = keyof typeof LIGHTS;
+const LIGHT = 'playforge.light';
+
+export function loadLight(): LightMode {
+  try {
+    const v = localStorage.getItem(LIGHT);
+    return v && Object.hasOwn(LIGHTS, v) ? (v as LightMode) : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+export function saveLight(m: LightMode): void {
+  try {
+    localStorage.setItem(LIGHT, m);
+  } catch {
+    // 저장이 막힌 환경: 이번에만 적용
+  }
+}

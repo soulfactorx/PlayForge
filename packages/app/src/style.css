@@ -1421,3 +1421,114 @@ button.danger {
 .fx-credit {
   margin-top: 12px;
 }
+
+/* ── 타일 공방 · 장면 공방 ── */
+.tile-preview,
+.scene-stage {
+  image-rendering: pixelated;
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+}
+.tile-preview {
+  max-width: 384px;
+  margin-bottom: 8px;
+}
+.scene-stage {
+  max-width: 960px;
+  margin: 0 auto;
+  touch-action: none;
+  cursor: grab;
+}
+.scene-walk {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.scene-walk button {
+  min-width: 110px;
+  min-height: 44px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.layer-list {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+}
+.layer-list li {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.layer-list li.on {
+  border-color: var(--accent-ink);
+}
+.layer-list .name {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+}
+#sc-add {
+  flex: 1;
+  min-width: 0;
+}
+.fx-wait {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  background: #14131b;
+  border-radius: 4px;
+}
+.gallery figure button {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+}
+.gallery figure.picked {
+  outline: 2px solid var(--accent-ink);
+}
+.head-row > .link {
+  white-space: nowrap;
+  flex: none;
+}
+.gallery figure button {
+  border: 0;
+  background: none;
+}
+@media (min-width: 901px) {
+  .fx-studio .ws-grid > section:first-child {
+    position: sticky;
+    top: 8px;
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
+  }
+}
+@media (max-width: 900px) {
+  .fx-cats .fx-cats {
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  }
+  .fx-cats h3 {
+    grid-column: 1 / -1;
+  }
+  .game {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .topbar .file {
+    flex: 1 1 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .topbar .file select {
+    max-width: 130px;
+  }
+}

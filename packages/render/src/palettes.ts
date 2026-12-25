@@ -35,6 +35,25 @@ export const PALETTE_PRESETS: PaletteDef[] = [
       '#5a6988', '#3a4466', '#262b44', '#181425', '#ff0044', '#68386c', '#b55088', '#f6757a', '#e8b796', '#c28569',
     ],
   },
+  {
+    id: 'db32', name: 'DawnBringer 32', note: '두루 쓰는 고전 32색',
+    colors: [
+      '#000000', '#222034', '#45283c', '#663931', '#8f563b', '#df7126', '#d9a066', '#eec39a', '#fbf236', '#99e550', '#6abe30',
+      '#37946e', '#4b692f', '#524b24', '#323c39', '#3f3f74', '#306082', '#5b6ee1', '#639bff', '#5fcde4', '#cbdbfc', '#ffffff',
+      '#9badb7', '#847e87', '#696a6a', '#595652', '#76428a', '#ac3232', '#d95763', '#d77bba', '#8f974a', '#8a6f30',
+    ],
+  },
+  {
+    id: 'pixelorama', name: 'Pixelorama 56', note: '색이 넉넉한 56색',
+    colors: [
+      '#e6d0a1', '#ccab85', '#b38b74', '#997063', '#805959', '#664751', '#593e4c', '#4d3644', '#40263c', '#331c33', '#241326',
+      '#ff8573', '#ff6f59', '#ff595f', '#f23d61', '#d93672', '#b32d8a', '#9a289e', '#73289e', '#572491', '#381a66', '#311559',
+      '#230f40', '#fff766', '#faee11', '#fac811', '#f5a320', '#f68121', '#ed591f', '#ed411f', '#ec1f26', '#ba1839', '#87123d',
+      '#540b3e', '#250526', '#bbff80', '#98f249', '#5ae645', '#29cc49', '#17b34b', '#16a662', '#118071', '#0f5f73', '#1a3d66',
+      '#1f2866', '#22174d', '#1f0d2e', '#73ffad', '#55f2b1', '#36d9b0', '#30bfb3', '#2daab5', '#2185a6', '#1f6699', '#feffd9',
+      '#1c4b8c',
+    ],
+  },
 ];
 
 type Lab = [number, number, number];
@@ -110,9 +129,24 @@ export function paletteRamp(hex: string): Ramp {
   return r;
 }
 
-/** Lospec .hex 파일·글에서 색 목록 읽기 (#rrggbb 또는 rrggbb, 줄마다·쉼표로) */
+/**
+ * 팔레트 파일에서 색 목록 읽기: Lospec .hex, GIMP·Aseprite .gpl, JASC .pal, Pixelorama .json
+ */
 export function parsePaletteText(text: string): string[] {
   const out: string[] = [];
+  const add = (r: number, g: number, b: number) => {
+    const c = `#${[r, g, b].map((v) => Math.min(255, Math.max(0, Math.round(v))).toString(16).padStart(2, '0')).join('')}`;
+    if (!out.includes(c)) out.push(c);
+  };
+  const head = text.trimStart();
+  if (/^(GIMP Palette|JASC-PAL)/i.test(head)) {
+    for (const m of text.matchAll(/^[ \t]*(\d{1,3})[ \t]+(\d{1,3})[ \t]+(\d{1,3})(?=\s|$)/gm)) add(+m[1]!, +m[2]!, +m[3]!);
+    return out.slice(0, 256);
+  }
+  if (head.startsWith('{') && head.includes('"colors"')) {
+    for (const m of text.matchAll(/"\(\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)/g)) add(+m[1]! * 255, +m[2]! * 255, +m[3]! * 255);
+    if (out.length) return out.slice(0, 256);
+  }
   for (const m of text.matchAll(/#?\b([0-9a-fA-F]{6})\b/g)) {
     const c = `#${m[1]!.toLowerCase()}`;
     if (!out.includes(c)) out.push(c);

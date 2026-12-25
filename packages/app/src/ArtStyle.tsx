@@ -94,7 +94,7 @@ export function ArtStylePanel({ onChange }: { onChange: () => void }) {
           : '제한 없음: 파츠 색을 그대로 씁니다. 팔레트를 정하면 따로 만든 그림들이 한 세계처럼 보입니다.'}
       </p>
       <div className="row wrap">
-        <input ref={fileRef} id="ds-palette-file" type="file" accept=".hex,.txt,.gpl,image/png" hidden onChange={(e) => void importPalette(e.target.files?.[0])} />
+        <input ref={fileRef} id="ds-palette-file" type="file" accept=".hex,.txt,.gpl,.pal,.json,image/png" hidden onChange={(e) => void importPalette(e.target.files?.[0])} />
         <button onClick={() => fileRef.current?.click()}>팔레트 파일 가져오기 (.hex · PNG)</button>
       </div>
       <label className="pick">

@@ -1,0 +1,9 @@
+{
+  "name": "codixel",
+  "version": "0.0.0",
+  "private": true,
+  "description": "mankidev/codixel core/pixel.js 사본 (MIT)",
+  "type": "module",
+  "license": "MIT",
+  "exports": { ".": { "types": "./pixel.d.ts", "default": "./pixel.js" } }
+}

@@ -1,5 +1,5 @@
 import {
-  DOLL_ANIMS, attackAnim, buildDoll, dollFrame, resolveParts,
+  DOLL_ANIMS, attackAnim, buildDoll, dollFrame, encodeGif, resolveParts,
   type Channel, type DollSheet, type Recipe, type Seg, type Slot,
 } from '@playforge/render';
 import { useEffect, useMemo, useRef } from 'react';
@@ -28,7 +28,7 @@ export const DIRS: Dir[] = ['down', 'left', 'right', 'up'];
 export const DIR_LABEL: Record<Dir, string> = { down: '앞', left: '왼쪽', right: '오른쪽', up: '뒤' };
 
 export type AnimKey = keyof typeof DOLL_ANIMS | 'attack';
-export const ANIM_KEYS: AnimKey[] = ['idle', 'walk', 'run', 'jump', 'sit', 'attack', 'attack_slash', 'attack_thrust', 'attack_bow', 'attack_cast', 'hurt', 'die', 'pickup', 'use', 'work', 'happy', 'sad', 'angry'];
+export const ANIM_KEYS: AnimKey[] = ['idle', 'walk', 'run', 'jump', 'sit', 'attack', 'attack_slash', 'attack_thrust', 'attack_bow', 'attack_cast', 'hurt', 'die', 'pickup', 'use', 'work', 'happy', 'sad', 'angry', 'wave', 'clap', 'bow', 'chat', 'eat', 'drink', 'surprised', 'stretch', 'sleep', 'nap'];
 export const animLabel = (a: AnimKey) => (a === 'attack' ? '공격 (무기에 맞게)' : DOLL_ANIMS[a].label);
 
 /** 조합 한 프레임 → 그림 주소 (목록 썸네일) */
@@ -156,4 +156,31 @@ export function downloadJson(name: string, data: unknown): void {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
   download(name, url);
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/** 그림들 → 움직이는 GIF 파일로 저장 */
+export function downloadGif(name: string, frames: HTMLCanvasElement[], delays: number[], scale = 1): void {
+  const data = frames.map((c) => c.getContext('2d')!.getImageData(0, 0, c.width, c.height));
+  const url = URL.createObjectURL(new Blob([encodeGif(data, delays, scale).slice().buffer as ArrayBuffer], { type: 'image/gif' }));
+  download(name, url);
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
+/** 지금 동작을 네 방향 나란히 GIF로 (6배 확대) */
+export function dollGif(r: Recipe, anim: AnimKey, name: string): void {
+  const a = realAnim(r, anim);
+  const sheet = buildDoll(r, [a]);
+  const n = sheet.anims[`${a}_down`]!.length;
+  const frames = Array.from({ length: n }, (_, i) => {
+    const c = document.createElement('canvas');
+    c.width = 32 * DIRS.length;
+    c.height = 32;
+    const ctx = c.getContext('2d')!;
+    DIRS.forEach((d, k) => {
+      const fs = sheet.anims[`${a}_${d}`]!;
+      ctx.drawImage(pixelsToCanvas(fs[i % fs.length]!, 32, 32, sheet.palette), k * 32, 0);
+    });
+    return c;
+  });
+  downloadGif(`${name}-${a}.gif`, frames, sheet.durations[a]!, 6);
 }

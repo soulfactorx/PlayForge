@@ -334,11 +334,21 @@ export interface CellResult {
 }
 
 /**
+ * 칸의 색을 고르는 방법 (pixel-cat, MIT의 표본 방식을 이 배치 방식에 맞게 옮김)
+ * - ink: 가장 많은 색. 단 어두운 선이 칸의 일부만 지나가도 충분히 대비되면 선을 살린다 (가는 외곽선이 끊기지 않음)
+ * - crisp: 가장 많은 색 / center: 칸 가운데 색 그대로
+ */
+export type SampleMode = 'ink' | 'crisp' | 'center';
+const INK_L = 0.42;
+const INK_CONTRAST = 0.2;
+const INK_COVERAGE = 0.22;
+
+/**
  * 칸마다 여러 점을 찍어 전경이 fill 비율 이상이면 가장 많이 나온 묶음을 고른다.
  * (gw, gh) = 칸 수, (ox, oy) = 칸 좌표 원점 이동 (손 기준 캔버스)
  */
 export function sampleCells(
-  img: RGBA, mask: Uint8Array, pal: Palette, pl: Placement, gw: number, gh: number, fill = 0.45,
+  img: RGBA, mask: Uint8Array, pal: Palette, pl: Placement, gw: number, gh: number, fill = 0.45, mode: SampleMode = 'crisp',
 ): CellResult {
   const labels = new Int16Array(gw * gh).fill(-1);
   const per = Math.max(2, Math.min(8, Math.ceil(1 / pl.scale)));
@@ -377,10 +387,54 @@ export function sampleCells(
       if (fg < per * per * fill) continue;
       let best = 0;
       for (let i = 1; i < counts.length; i++) if (counts[i]! > counts[best]!) best = i;
+      if (mode === 'center') {
+        const [x, y] = toSource(pl, img, gx + 0.5, gy + 0.5);
+        const c = labelAt(x, y);
+        if (c >= 0) best = c;
+      } else if (mode === 'ink') {
+        let ink = -1;
+        let covered = 0;
+        for (let i = 0; i < counts.length; i++) {
+          if (!counts[i] || pal.labs[i]![0] > INK_L || pal.labs[best]![0] - pal.labs[i]![0] < INK_CONTRAST) continue;
+          covered += counts[i]!;
+          if (ink < 0 || counts[i]! > counts[ink]!) ink = i;
+        }
+        if (ink >= 0 && covered >= per * per * INK_COVERAGE) best = ink;
+      }
       labels[gy * gw + gx] = best;
     }
   }
   return { labels, w: gw, h: gh };
+}
+
+/**
+ * 잡티 정리: 이웃 대부분이 한 색이고 그 색과 비슷한 외톨이 칸만 이웃 색으로 바꾼다.
+ * 눈·하이라이트처럼 대비가 큰 칸은 남긴다. 바꾼 칸 수를 돌려준다.
+ */
+export function cleanSpecks(cells: CellResult, pal: Palette, maxDist = 0.09): number {
+  const { w, h, labels } = cells;
+  const src = labels.slice();
+  let changed = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const l = src[y * w + x]!;
+    if (l < 0) continue;
+    const votes = new Map<number, number>();
+    let same = false;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dy) continue;
+      const nx = x + dx;
+      const ny = y + dy;
+      const n = nx < 0 || ny < 0 || nx >= w || ny >= h ? -1 : src[ny * w + nx]!;
+      if (n === l) same = true;
+      else if (n >= 0) votes.set(n, (votes.get(n) ?? 0) + 1);
+    }
+    if (same || !votes.size) continue;
+    const [top, count] = [...votes].sort((a, b) => b[1] - a[1])[0]!;
+    if (count < 4 || d2(pal.labs[l]!, pal.labs[top]!) > maxDist ** 2) continue;
+    labels[y * w + x] = top;
+    changed++;
+  }
+  return changed;
 }
 
 /** 칸 결과 → 파츠 값 (code = 1 + 채널 순번 * 5 + 명암). 바깥 검은 선은 빼면 외곽선이 자동으로 생긴다 */
@@ -417,9 +471,11 @@ export function toCodes(
 /** 전체 과정을 한 번에 */
 export function convert(
   img: RGBA, mask: Uint8Array, pal: Palette, map: Mapping[], pl: Placement, gw: number, gh: number,
-  channels: readonly string[], opts: { fill?: number; dropOutline?: boolean } = {},
+  channels: readonly string[], opts: { fill?: number; dropOutline?: boolean; mode?: SampleMode; clean?: boolean } = {},
 ): Uint8Array {
-  return toCodes(sampleCells(img, mask, pal, pl, gw, gh, opts.fill ?? 0.45), map, channels, opts);
+  const cells = sampleCells(img, mask, pal, pl, gw, gh, opts.fill ?? 0.45, opts.mode);
+  if (opts.clean) cleanSpecks(cells, pal);
+  return toCodes(cells, map, channels, opts);
 }
 
 // ─── 확대된 도트 그림 · AI 도트 그림의 격자 찾기 ───────────────────────

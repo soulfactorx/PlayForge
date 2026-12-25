@@ -2,9 +2,9 @@
  * 이 브라우저에 저장하는 것들: 내가 만든 파츠, 내 프리셋, 내 캐릭터, 게임 속 인물 교체 규칙.
  */
 import {
-  PALETTE_PRESETS, dollSprite, partFromJson, partToJson, partsVersion, paletteVersion, recipeFromJson, registerParts,
+  PALETTE_PRESETS, assetRecipeFromJson, dollSprite, generatedSprite, partFromJson, partToJson, partsVersion, paletteVersion, recipeFromJson, registerParts,
   setCustomSprites, setGamePalette, setOutlineStyle, setSpriteOverrides, unregisterPart,
-  type OutlineStyle, type Part, type PartJson, type Preset, type Recipe,
+  type AssetRecipe, type OutlineStyle, type Part, type PartJson, type Preset, type Recipe,
 } from '@playforge/render';
 
 const PARTS = 'playforge.doll.parts';
@@ -107,11 +107,73 @@ export function saveOverrides(map: Record<string, string>): void {
   write(OVR, map);
 }
 
-/** 렌더러에 내 캐릭터와 교체 규칙을 반영 */
+// ─── 내 타일·오브젝트 ──────────────────────────────────────────────────
+
+const TILES = 'playforge.tiles';
+
+export interface SavedTile {
+  key: string;
+  name: string;
+  recipe: AssetRecipe;
+}
+
+export function loadTiles(): SavedTile[] {
+  return read<SavedTile[]>(TILES, []).flatMap((t) => {
+    try {
+      return [{ key: String(t.key), name: String(t.name), recipe: assetRecipeFromJson(t.recipe) }];
+    } catch {
+      return [];
+    }
+  });
+}
+
+export function saveTiles(list: SavedTile[]): boolean {
+  return write(TILES, list);
+}
+
+// ─── 장면 ─────────────────────────────────────────────────────────────
+
+const SCENES = 'playforge.scenes';
+
+export interface SceneItem {
+  id: number;
+  /** 스프라이트 이름, 'preset:이름'(캐릭터 프리셋), 'fx:이름'(효과) */
+  key: string;
+  x: number;
+  y: number;
+  anim: string;
+  flip: boolean;
+  hidden: boolean;
+}
+export interface SceneData {
+  theme: string;
+  seed: number;
+  /** 숨긴 배경 층 */
+  hidden: string[];
+  items: SceneItem[];
+  hero: number | null;
+}
+
+export function loadScenes(): { name: string; scene: SceneData }[] {
+  return read<{ name: string; scene: SceneData }[]>(SCENES, []).filter((s) => s && typeof s.name === 'string' && Array.isArray(s.scene?.items) && Array.isArray(s.scene.hidden));
+}
+export function saveScenes(list: { name: string; scene: SceneData }[]): boolean {
+  return write(SCENES, list);
+}
+
+/** 렌더러에 내 캐릭터·타일과 교체 규칙을 반영 */
+export function applyAssets(chars: SavedCharacter[], tiles: SavedTile[], overrides: Record<string, string>): void {
+  setCustomSprites({
+    ...Object.fromEntries(chars.map((c) => [c.key, dollSprite(c.recipe)])),
+    ...Object.fromEntries(tiles.map((t) => [t.key, generatedSprite(t.recipe)])),
+  });
+  const keys = new Set([...chars, ...tiles].map((c) => c.key));
+  // 함께 든 꾸러미(pack/…, pet/…)는 나중에 불러와도 되도록 이름만 보고 허용
+  setSpriteOverrides(Object.fromEntries(Object.entries(overrides).filter(([, v]) => keys.has(v) || /^(pack|pet)\//.test(v))));
+}
+
 export function applyCharacters(list: SavedCharacter[], overrides: Record<string, string>): void {
-  setCustomSprites(Object.fromEntries(list.map((c) => [c.key, dollSprite(c.recipe)])));
-  const keys = new Set(list.map((c) => c.key));
-  setSpriteOverrides(Object.fromEntries(Object.entries(overrides).filter(([, v]) => keys.has(v))));
+  applyAssets(list, loadTiles(), overrides);
 }
 
 /** 이름 → 스프라이트 이름 (영문·숫자·_), 겹치면 번호 */
@@ -167,6 +229,11 @@ export function initStore(): void {
 }
 
 /** 게임에서 바꿀 수 있는 기본 인물 */
+export const TILE_TARGETS = [
+  ['grass', '풀밭'], ['grass2', '꽃 풀밭'], ['dirt', '흙'], ['road', '길'], ['water', '물'], ['field', '밭'], ['tree', '나무'], ['mountain', '산'],
+  ['floor', '나무 바닥 (카페)'], ['stone', '돌바닥'], ['wall', '벽'], ['plant', '화분'],
+] as const;
+
 export const REPLACE_TARGETS = [
   ['hero', '주인공 (국가 운영)'], ['knight', '기사'], ['peasant', '농부'], ['merchant', '상인'], ['scholar', '학자'],
   ['lord', '영주'], ['king', '왕'], ['barista', '바리스타'], ['customer', '손님'], ['customer_b', '손님 2'],

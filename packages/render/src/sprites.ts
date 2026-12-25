@@ -62,6 +62,10 @@ export interface SpriteDef {
   frameMs: number;
   /** 발밑 그림자를 그릴지 (사람·건물) */
   shadow: boolean;
+  /** 이어지는 타일: 같은 타일인 이웃 4비트(위 1·오른쪽 2·아래 4·왼쪽 8)별 그림 16장. 바깥은 투명 */
+  auto?: (n: number) => Frame[];
+  /** 배경이 투명한 타일 (나무·바위): 아래에 바닥 타일을 먼저 깐다 */
+  cutout?: boolean;
 }
 
 // ─── 기본 도구 ─────────────────────────────────────────────────────────
@@ -514,6 +518,8 @@ export const MISSING: SpriteDef = tile([(n) => new Canvas(n).each((_x, _y, fx, f
 // ─── 사용자 에셋 등록 ──────────────────────────────────────────────────
 
 const CUSTOM = new Map<string, SpriteDef>();
+/** 나중에 불러온 에셋 꾸러미 (pack/…, pet/…) */
+const LIBRARY = new Map<string, SpriteDef>();
 let overrides: Record<string, string> = {};
 let version = 0;
 
@@ -529,8 +535,10 @@ export function customSprite(opts: {
   frames: Frame[];
   frameMs?: number;
   shadow?: boolean;
-  /** 방향·동작별 프레임 (리깅한 캐릭터) */
+  /** 방향·동작별 프레임 (동물 등) */
   anims?: Record<string, Frame[]>;
+  /** 동작별 프레임 시간 */
+  animMs?: Record<string, number>;
 }): SpriteDef {
   return {
     build: () => opts.frames,
@@ -539,9 +547,19 @@ export function customSprite(opts: {
     frameMs: opts.frameMs ?? 260,
     shadow: opts.shadow ?? false,
     ...(opts.anims
-      ? { buildAnims: () => opts.anims!, animMs: Object.fromEntries(Object.entries(DOLL_ANIMS).map(([k, v]) => [k, v.ms])) }
+      ? { buildAnims: () => opts.anims!, animMs: opts.animMs ?? Object.fromEntries(Object.entries(DOLL_ANIMS).map(([k, v]) => [k, v.ms])) }
       : {}),
   };
+}
+
+/** 에셋 꾸러미를 더한다 (이름이 겹치면 새 것) */
+export function registerSprites(defs: Record<string, SpriteDef>): void {
+  for (const [k, d] of Object.entries(defs)) LIBRARY.set(k, d);
+  version++;
+}
+
+export function librarySpriteKeys(): string[] {
+  return [...LIBRARY.keys()];
 }
 
 /** 사용자 스프라이트 전체를 교체한다 */
@@ -564,7 +582,7 @@ export function spriteOverrides(): Readonly<Record<string, string>> {
 /** 교체 규칙을 적용한 스프라이트 정의 */
 export function getSprite(key: string): SpriteDef {
   const k = overrides[key] ?? key;
-  return CUSTOM.get(k) ?? SPRITES[k] ?? MISSING;
+  return CUSTOM.get(k) ?? SPRITES[k] ?? LIBRARY.get(k) ?? MISSING;
 }
 
 export function customSpriteKeys(): string[] {

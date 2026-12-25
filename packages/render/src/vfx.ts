@@ -13,6 +13,7 @@ import {
 import { hexToRgb, rgbToHex } from './color.js';
 import { gamePalette, paletteVersion, snapColor } from './palettes.js';
 import { getSprite } from './sprites.js';
+import { loadPvfxIndex, loadPvfxSheet } from './pvfx.js';
 
 export type { FxModule, FxInstance, FxFrame, FxActor };
 
@@ -22,7 +23,7 @@ let loading: Promise<Record<string, FxModule>> | null = null;
 /** 효과 라이브러리 불러오기 (한 번만) */
 export function loadVfx(): Promise<Record<string, FxModule>> {
   if (lib) return Promise.resolve(lib);
-  loading ??= import('pixelfx/all').then((m) => (lib = m.effects));
+  loading ??= Promise.all([import('pixelfx/all'), loadPvfxIndex()]).then(([m, sheets]) => (lib = { ...m.effects, ...sheets }));
   return loading;
 }
 
@@ -146,6 +147,7 @@ export class VfxLayer {
       void loadVfx();
       return false;
     }
+    if (id.startsWith('pvfx/')) void loadPvfxSheet(id.split('/')[1]!);
     const meta = mod.meta ?? {};
     const sprite = entity !== undefined ? host.entitySprite(entity) : undefined;
     const actor = meta.actor && sprite ? actorFromSprite(sprite) : undefined;

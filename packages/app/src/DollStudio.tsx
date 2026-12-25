@@ -4,12 +4,12 @@ import {
 } from '@playforge/render';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ANIM_KEYS, DollAnim, DollThumb, SLOT_LABEL, animLabel, download, downloadJson, exportSheet, type AnimKey,
+  ANIM_KEYS, DollAnim, DollThumb, SLOT_LABEL, animLabel, download, dollGif, downloadJson, exportSheet, type AnimKey,
 } from './doll-ui';
 import { ArtStylePanel } from './ArtStyle';
 import { PartEditor } from './PartEditor';
 import {
-  REPLACE_TARGETS, applyCharacters, characterKey, dollVersion, importParts, loadCharacters, loadMyParts, loadMyPresets, loadOverrides,
+  REPLACE_TARGETS, applyCharacters, characterKey, dollVersion, importParts, loadCharacters, loadMyParts, loadMyPresets, loadOverrides, loadTiles,
   saveCharacters, saveMyPresets, saveOverrides, type SavedCharacter,
 } from './store';
 import { ThemeToggle } from './theme';
@@ -34,7 +34,7 @@ function partChannels(p: Part | undefined): ('p' | 'q' | 'a')[] {
   return (['p', 'q', 'a'] as const).filter((ch) => used.has(['skin', 'hair', 'eye', 'p', 'q', 'a'].indexOf(ch)));
 }
 
-function Swatches({ value, colors: own, onChange, label }: { value: string; colors: readonly string[]; onChange: (c: string) => void; label: string }) {
+export function Swatches({ value, colors: own, onChange, label }: { value: string; colors: readonly string[]; onChange: (c: string) => void; label: string }) {
   // 게임 팔레트가 있으면 그 색들만 보여 준다
   const colors = gamePalette() ?? own;
   return (
@@ -127,7 +127,7 @@ export function DollStudio({ onExit }: { onExit: () => void }) {
 
   const saveChar = (useAs?: string) => {
     const nm = name.trim() || '이름 없는 캐릭터';
-    const key = characterKey(nm, chars.map((c) => c.key));
+    const key = characterKey(nm, [...chars, ...loadTiles()].map((c) => c.key));
     const next = [...chars, { key, name: nm, recipe }];
     const ov = useAs ? { ...overrides, [useAs]: key } : overrides;
     applyCharacters(next, ov);
@@ -215,7 +215,7 @@ export function DollStudio({ onExit }: { onExit: () => void }) {
         </div>
         <h1>캐릭터 공방</h1>
         <p className="muted">
-          모든 캐릭터는 같은 기준 몸체(32px, 2.5등신)를 쓰고, 파츠를 조합해 만듭니다. 파츠는 몸의 부위에 붙어 있어 17가지 동작과 4방향이
+          모든 캐릭터는 같은 기준 몸체(32px, 2.5등신)를 쓰고, 파츠를 조합해 만듭니다. 파츠는 몸의 부위에 붙어 있어 27가지 동작과 4방향이
           자동으로 따라 움직입니다.
         </p>
       </header>
@@ -283,6 +283,7 @@ export function DollStudio({ onExit }: { onExit: () => void }) {
             >
               스프라이트 시트 (PNG+JSON)
             </button>
+            <button onClick={() => dollGif(recipe, anim, name || 'character')}>지금 동작 GIF</button>
             <button onClick={() => downloadJson(`${name || 'character'}.json`, { name, recipe })}>조합 (JSON)</button>
             <button onClick={exportSet}>내 파츠·프리셋 세트</button>
             <input ref={fileRef} id="ds-import" type="file" accept=".json,application/json" hidden onChange={(e) => void importFile(e.target.files?.[0])} />
@@ -455,13 +456,16 @@ export function DollStudio({ onExit }: { onExit: () => void }) {
             </div>
           ))}
         </div>
-        {Object.keys(overrides).length > 0 && (
+        {Object.values(overrides).some((v) => chars.some((c) => c.key === v)) && (
           <button
             className="ghost"
             onClick={() => {
-              setOverrides({});
-              saveOverrides({});
-              applyCharacters(chars, {});
+              // 타일·꾸러미 교체는 그대로 두고 인물만
+              const mine = new Set(chars.map((c) => c.key));
+              const ov = Object.fromEntries(Object.entries(overrides).filter(([, v]) => !mine.has(v)));
+              setOverrides(ov);
+              saveOverrides(ov);
+              applyCharacters(chars, ov);
             }}
           >
             게임 인물 교체 모두 되돌리기

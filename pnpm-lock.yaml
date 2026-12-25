@@ -26,6 +26,9 @@ importers:
 
   packages/app:
     dependencies:
+      '@playforge/assets':
+        specifier: workspace:*
+        version: link:../assets
       '@playforge/core':
         specifier: workspace:*
         version: link:../core
@@ -55,6 +58,14 @@ importers:
         specifier: 2.0.3
         version: 2.0.3(rollup@4.68.9)(vite@5.4.11(@types/node@22.10.2))
 
+  packages/assets:
+    dependencies:
+      '@playforge/render':
+        specifier: workspace:*
+        version: link:../render
+
+  packages/codixel: {}
+
   packages/core:
     dependencies:
       zod:
@@ -68,6 +79,9 @@ importers:
       '@playforge/core':
         specifier: workspace:*
         version: link:../core
+      codixel:
+        specifier: workspace:*
+        version: link:../codixel
       pixelfx:
         specifier: workspace:*
         version: link:../pixelfx

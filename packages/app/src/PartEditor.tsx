@@ -9,6 +9,7 @@ import { pixelsToCanvas } from './draw';
 import { deleteMyPart, saveMyPart } from './store';
 import { ImportPanel, type Overlay } from './ImportPanel';
 import type { Placement } from './image-import';
+import { ellipsePoints, linePoints, pixelPerfect, rectPoints, shadeCode, type P2 } from './pixel-tools';
 import { ThemeToggle } from './theme';
 
 /** 자리별로 주로 쓰는 부위 (앞쪽이 기본) */
@@ -23,8 +24,13 @@ const SLOT_SEGS: Record<Slot, Seg[]> = {
 const VIEW_LABEL: Record<View, string> = { down: '앞', side: '옆 (왼쪽을 봄)', up: '뒤' };
 const VIEW_DIR = { down: 'down', side: 'left', up: 'up' } as const;
 const TONES: [Tone, string][] = [[0, '자동'], [1, '어둡게'], [2, '그늘'], [3, '기본'], [4, '밝게']];
-type Tool = 'pen' | 'eraser' | 'fill' | 'picker' | 'move';
-const TOOL_LABEL: Record<Tool, string> = { pen: '펜', eraser: '지우개', fill: '채우기', picker: '스포이트', move: '그림 옮기기' };
+type Tool = 'pen' | 'eraser' | 'line' | 'rect' | 'ellipse' | 'fill' | 'replace' | 'lighten' | 'darken' | 'picker' | 'move';
+const SHAPES: Tool[] = ['line', 'rect', 'ellipse'];
+const STROKES: Tool[] = ['pen', 'eraser', 'lighten', 'darken'];
+const TOOL_LABEL: Record<Tool, string> = {
+  pen: '펜', eraser: '지우개', line: '선', rect: '사각형', ellipse: '원', fill: '채우기', replace: '색 바꾸기', lighten: '밝게', darken: '어둡게',
+  picker: '스포이트', move: '그림 옮기기',
+};
 
 /** 가져온 그림을 처음 놓을 자리 (칸 좌표)와 긴 변 칸 수 */
 const ANCHOR: Record<Seg, { at: [number, number]; span: number }> = {
@@ -109,6 +115,13 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
     setTool((t) => (t === 'move' ? 'pen' : t));
   }, [cvW]);
   const undo = useRef<Map<string, Grid>[]>([]);
+  const redo = useRef<Map<string, Grid>[]>([]);
+  const [perfect, setPerfect] = useState(true);
+  const [filled, setFilled] = useState(true);
+  /** 선·도형을 끄는 중인 양 끝 */
+  const [shape, setShape] = useState<[P2, P2] | null>(null);
+  /** 붓 한 번: 시작할 때의 그림과 지나온 칸 */
+  const stroke = useRef<{ base: Uint8Array; path: P2[] } | null>(null);
   const ref = useRef<HTMLCanvasElement>(null);
   const painting = useRef(false);
 
@@ -201,6 +214,12 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
         ctx.fillRect((i % cv.w) * cell + cell / 2 - 1, Math.floor(i / cv.w) * cell + cell / 2 - 1, 2, 2);
       }
     }
+    if (shape) {
+      ctx.fillStyle = hexOf(code(ch, tone));
+      ctx.globalAlpha = 0.8;
+      for (const [x, y] of shapePoints(shape)) for (const xx of mirror ? [x, mirrorX(x)] : [x]) ctx.fillRect(xx * cell, y * cell, cell, cell);
+      ctx.globalAlpha = 1;
+    }
     if (showLone) {
       // 외톨이 도트: 같은 색 채널과 붙어 있지 않은 한 칸은 잡티로 보이기 쉽다 (덩어리로 묶어 그리기)
       ctx.strokeStyle = '#e0306a';
@@ -251,6 +270,7 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
       if (record) {
         undo.current.push(new Map([...gs].map(([k, g]) => [k, { ...g, px: new Uint8Array(g.px) }])));
         if (undo.current.length > 50) undo.current.shift();
+        redo.current = [];
       }
       const n = new Map(gs);
       const g = n.get(key) ?? { view, seg, dz, px: new Uint8Array(cv.w * cv.h) };
@@ -293,12 +313,63 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
       });
       return;
     }
+    if (tool === 'replace') {
+      // 누른 칸과 같은 색(채널·명암)을 이 레이어에서 모두 바꾼다
+      update((px) => {
+        const from = px[y * cv.w + x]!;
+        if (from) for (let i = 0; i < px.length; i++) if (px[i] === from) px[i] = val;
+      });
+      return;
+    }
+    // 붓: 빠르게 끌어도 끊기지 않게 칸 사이를 잇고, 픽셀 퍼펙트면 ㄱ자 모서리를 뺀다
+    if (first || !stroke.current) stroke.current = { base: new Uint8Array(grid), path: [[x, y]] };
+    else {
+      const last = stroke.current.path[stroke.current.path.length - 1]!;
+      if (last[0] === x && last[1] === y) return;
+      stroke.current.path.push(...linePoints(last, [x, y]).slice(1));
+    }
+    const { base, path } = stroke.current;
+    const pts = perfect && tool === 'pen' ? pixelPerfect(path) : path;
     update((px) => {
-      px[y * cv.w + x] = val;
-      const mx = mirrorX(x);
-      if (mirror && mx >= 0 && mx < cv.w) px[y * cv.w + mx] = val;
+      px.set(base);
+      stamp(px, pts, tool === 'lighten' ? (v) => shadeCode(v, 1) : tool === 'darken' ? (v) => shadeCode(v, -1) : () => val);
     }, first);
   };
+
+  /** 칸들에 값 넣기 (좌우 대칭 포함, 같은 칸은 한 번만) */
+  const stamp = (px: Uint8Array, pts: P2[], fn: (old: number) => number) => {
+    const done = new Set<number>();
+    for (const [x, y] of pts) for (const xx of mirror ? [x, mirrorX(x)] : [x]) {
+      if (xx < 0 || y < 0 || xx >= cv.w || y >= cv.h) continue;
+      const i = y * cv.w + xx;
+      if (done.has(i)) continue;
+      done.add(i);
+      px[i] = fn(px[i]!);
+    }
+  };
+  const shapePoints = ([a, b]: [P2, P2]): P2[] =>
+    tool === 'line' ? linePoints(a, b) : tool === 'rect' ? rectPoints(a, b, filled) : ellipsePoints(a, b, filled);
+
+  const step = (from: typeof undo, to: typeof undo) => {
+    const m = from.current.pop();
+    if (!m) return;
+    to.current.push(grids);
+    setGrids(m);
+  };
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || (e.target as HTMLElement).matches('input:not([type=checkbox]):not([type=range]), textarea')) return;
+      const k = e.key.toLowerCase();
+      if (k !== 'z' && k !== 'y') return;
+      e.preventDefault();
+      if (k === 'y' || e.shiftKey) stepRef.current(redo, undo);
+      else stepRef.current(undo, redo);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   /** 칸 좌표 (소수) */
   const atF = (e: React.PointerEvent): [number, number] => {
@@ -499,7 +570,8 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
                 return;
               }
               painting.current = true;
-              paintAt(...at(e), true);
+              if (SHAPES.includes(tool)) setShape([at(e), at(e)]);
+              else paintAt(...at(e), true);
             }}
             onPointerMove={(e) => {
               if (tool === 'move' && moving.current && placement) {
@@ -509,10 +581,18 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
                 setPlacement({ ...placement, cx: placement.cx + x - x0, cy: placement.cy + y - y0 });
                 return;
               }
-              if (painting.current && (tool === 'pen' || tool === 'eraser')) paintAt(...at(e), false);
+              if (!painting.current) return;
+              if (SHAPES.includes(tool)) setShape((q) => (q ? [q[0], at(e)] : q));
+              else if (STROKES.includes(tool)) paintAt(...at(e), false);
             }}
             onPointerUp={() => {
+              if (shape) {
+                const pts = shapePoints(shape);
+                update((px) => stamp(px, pts, () => code(ch, tone)));
+                setShape(null);
+              }
               painting.current = false;
+              stroke.current = null;
               moving.current = null;
             }}
             onWheel={(e) => {
@@ -532,13 +612,22 @@ export function PartEditor({ recipe, slot: slot0, part, onClose }: {
               <input id="pe-mirror" type="checkbox" checked={mirror} onChange={(e) => setMirror(e.target.checked)} />
               <span>좌우 대칭</span>
             </label>
+            <label className="check small" title="펜으로 그릴 때 ㄱ자로 뭉치는 모서리 칸을 자동으로 뺍니다">
+              <input id="pe-perfect" type="checkbox" checked={perfect} onChange={(e) => setPerfect(e.target.checked)} />
+              <span>픽셀 퍼펙트</span>
+            </label>
+            <label className="check small">
+              <input id="pe-filled" type="checkbox" checked={filled} onChange={(e) => setFilled(e.target.checked)} />
+              <span>도형 속 채우기</span>
+            </label>
             <label className="check small" title="같은 색과 붙어 있지 않은 한 칸 (눈·하이라이트처럼 일부러 둔 것이면 괜찮습니다)">
               <input id="pe-lone" type="checkbox" checked={showLone} onChange={(e) => setShowLone(e.target.checked)} />
               <span>외톨이 도트 표시</span>
             </label>
           </div>
           <div className="row wrap">
-            <button onClick={() => undo.current.length && setGrids(undo.current.pop()!)}>되돌리기</button>
+            <button onClick={() => step(undo, redo)} title="Ctrl+Z">되돌리기</button>
+            <button onClick={() => step(redo, undo)} title="Ctrl+Shift+Z">다시 하기</button>
             <button onClick={() => shift(-1, 0)} aria-label="왼쪽으로">←</button>
             <button onClick={() => shift(1, 0)} aria-label="오른쪽으로">→</button>
             <button onClick={() => shift(0, -1)} aria-label="위로">↑</button>

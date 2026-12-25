@@ -4,7 +4,7 @@ export const VFX_CATEGORY_KO: Record<string, string> = {
   moves: '기술 (동작 포함)', fire: '불', explosions: '폭발', water: '물', ice: '얼음', lightning: '번개', scifi: 'SF',
   melee: '근접 공격', impacts: '타격', projectiles: '발사체', spawn: '등장·퇴장', arcane: '비전 마법', holy: '신성',
   shadow: '어둠', status: '상태 이상', nature: '자연', weather: '날씨', ui: 'UI·보상', pickups: '획득물',
-  transitions: '화면 전환', critters: '작은 생물',
+  transitions: '화면 전환', critters: '작은 생물', ambient: '주변 분위기', smoke: '연기·먼지', wind: '바람',
 };
 
 const N = `arcane/arcane-beam=비전 광선;arcane/arcane-missiles=비전 화살;arcane/arcane-orb=비전 구슬;arcane/blink-in=순간이동 (도착);arcane/blink-out=순간이동 (출발);arcane/magic-circle-cast=마법진 시전;arcane/mana-burst=마나 폭발;arcane/portal=포털;arcane/rune-circle=룬 원;arcane/spell-charge=주문 모으기;arcane/star-fall=별똥 마법;arcane/time-stop=시간 정지;

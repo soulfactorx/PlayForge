@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@playforge/assets": "workspace:*",
     "@playforge/core": "workspace:*",
     "@playforge/render": "workspace:*",
     "react": "18.3.1",

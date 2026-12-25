@@ -2,9 +2,9 @@ import { CompileError, Simulation, SimulationError, type Diagnostic } from '@pla
 import { MapRenderer, type Resolution } from '@playforge/render';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Controls } from './Controls';
-import { fmt, timeText } from './format';
+import { fmt, skyHour, timeText } from './format';
 import type { PackEntry } from './packs';
-import { ResolutionPicker, loadResolution, saveResolution } from './settings';
+import { ResolutionPicker, LIGHTS, loadLight, loadResolution, saveLight, saveResolution, type LightMode } from './settings';
 import { PalettePicker } from './ArtStyle';
 import { SidePanel } from './SidePanel';
 import { ThemeToggle } from './theme';
@@ -44,6 +44,9 @@ export function Game({ rulepack, scenario, onExit }: Props) {
   const heldDir = useRef<Dir | null>(null);
   const speedRef = useRef(speed);
   speedRef.current = speed;
+  const [light, setLight] = useState(loadLight);
+  const lightRef = useRef(light);
+  lightRef.current = light;
   const resRef = useRef(res);
   resRef.current = res;
 
@@ -132,6 +135,7 @@ export function Game({ rulepack, scenario, onExit }: Props) {
         r.camera.y += (Number(a.props.y) + 0.5 - r.camera.y) * 0.15;
       }
       r.selectedId = selected;
+      r.hour = skyHour(sim, lightRef.current);
       r.render(sim, sp > 0 ? Math.min(1, acc) : 1, now);
       raf = requestAnimationFrame(frame);
     };
@@ -307,6 +311,16 @@ export function Game({ rulepack, scenario, onExit }: Props) {
         <div className="file">
           <ResolutionPicker value={res} onChange={setRes} />
           <PalettePicker />
+          <label className="res-picker" title="자동: 게임 시각에 따라 하늘빛이 바뀝니다. 어두워지면 불이 켜집니다">
+            <span>하늘</span>
+            <select id="game-light" value={light} onChange={(e) => { setLight(e.target.value as LightMode); saveLight(e.target.value as LightMode); }}>
+              {(Object.keys(LIGHTS) as LightMode[]).map((k) => (
+                <option key={k} value={k}>
+                  {LIGHTS[k]}
+                </option>
+              ))}
+            </select>
+          </label>
           <ThemeToggle />
           <button onClick={save}>저장</button>
           <button onClick={load}>불러오기</button>

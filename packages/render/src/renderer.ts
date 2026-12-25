@@ -1,6 +1,7 @@
 import type { Entity, Simulation } from '@playforge/core';
 import { PALETTE, TILE, getSprite, spriteVersion, type Resolution, type SpriteDef } from './sprites.js';
 import { snapColor } from './palettes.js';
+import { ambientAt, paintLight, type Light } from './lighting.js';
 import { VfxLayer, loadVfx, vfxLibrary, type VfxHost } from './vfx.js';
 
 type Canvas = HTMLCanvasElement | OffscreenCanvas;
@@ -33,6 +34,20 @@ class Atlas {
       this.animCache.set(ck, all);
     }
     return all[name] ?? all['idle_down'] ?? null;
+  }
+
+  /** 이어지는 타일의 이웃별 그림 16장 (없으면 null) */
+  auto(key: string, n: number): Canvas[] | null {
+    const def = getSprite(key);
+    if (!def.auto) return null;
+    if (this.version !== spriteVersion()) this.frames(key, n);
+    const ck = `auto:${key}@${n}`;
+    let c = this.cache.get(ck);
+    if (!c) {
+      c = def.auto(n).map((f) => toCanvas(f, def.palette ?? PALETTE));
+      this.cache.set(ck, c);
+    }
+    return c;
   }
 
   frames(key: string, n: number): { canvases: Canvas[]; def: SpriteDef } {
@@ -108,6 +123,10 @@ const MAX_TILE = 512;
  * - 해상도보다 작게 보일 때는 부드럽게 축소한다 (고해상도 에셋을 작은 화면에서 볼 때)
  * 시뮬레이션 상태를 읽기만 한다.
  */
+/** 밤에 불이 켜지는 것 */
+const LAMPS = /^(castle|village|farm)|house|inn|shop|castle|church|lighthouse|blacksmith|campfire|fire/;
+const LAMP_TILES = new Set(['table', 'counter']);
+
 export class MapRenderer {
   readonly camera: Camera = { x: 0, y: 0, tile: 48 };
   /** 도트 해상도: 타일 한 칸이 몇 도트인지 */
@@ -118,6 +137,10 @@ export class MapRenderer {
   private readonly atlas = new Atlas();
   /** 화면 효과 (pixelfx) */
   readonly vfx = new VfxLayer();
+  /** 밤낮 조명: 지금 시각(0~24). null이면 끔 */
+  hour: number | null = null;
+  private lightCanvas: Canvas | null = null;
+  private lightImage: ImageData | null = null;
   private pendingVfx: { id: string; x?: number; y?: number; entity?: number; at: number }[] = [];
   private lastPos = new Map<number, [number, number]>();
   private lastSprite = new Map<number, string>();
@@ -260,7 +283,21 @@ export class MapRenderer {
         }
         const { canvases, def } = this.atlas.frames(key, n);
         const fi = canvases.length > 1 ? Math.floor(now / def.frameMs) % canvases.length : 0;
-        ctx.drawImage(canvases[fi] as CanvasImageSource, ax, ay, bx - ax, by - ay);
+        let src = canvases[fi]!;
+        if (def.auto || def.cutout) {
+          // 이어지는 타일: 이웃을 보고 테두리 모양을 고르고, 투명한 곳에는 이웃 바닥을 깐다
+          const near = [sim.tileAt(x, y - 1), sim.tileAt(x + 1, y), sim.tileAt(x, y + 1), sim.tileAt(x - 1, y)];
+          let mask = 0;
+          near.forEach((k, i) => {
+            if (k === null || k === key) mask |= 1 << i;
+          });
+          if (mask !== 15 || def.cutout) {
+            const under = near.find((k): k is string => k !== null && k !== key && !getSprite(k).cutout && !getSprite(k).auto) ?? (def.cutout ? 'grass' : null);
+            if (under) ctx.drawImage(this.atlas.frames(under, n).canvases[0] as CanvasImageSource, ax, ay, bx - ax, by - ay);
+            if (mask !== 15) src = this.atlas.auto(key, n)?.[mask] ?? src;
+          }
+        }
+        ctx.drawImage(src as CanvasImageSource, ax, ay, bx - ax, by - ay);
       }
     }
 
@@ -349,7 +386,46 @@ export class MapRenderer {
         this.pendingVfx = [];
       }
     }
+    this.renderLight(sim, x0, y0, x1, y1, avatarId);
     this.vfx.render(ctx, canvas.width, canvas.height, now, s / 32, (tx, ty) => this.toScreen(tx, ty), this.vfxHost());
+  }
+
+  /** 하늘빛을 곱하고 등불(집·탁자·내 캐릭터) 둘레는 덜 어둡게 */
+  private renderLight(sim: Simulation, x0: number, y0: number, x1: number, y1: number, avatarId?: number): void {
+    if (this.hour === null) return;
+    const ambient = ambientAt(this.hour);
+    if (ambient.every((v) => v === 255)) return;
+    const { ctx, canvas } = this;
+    const px = Math.max(1, Math.round(this.scale / 32));
+    const W = Math.ceil(canvas.width / px);
+    const H = Math.ceil(canvas.height / px);
+    const tile = this.scale / px;
+    const lights: Light[] = [];
+    const add = (tx: number, ty: number, r: number) => {
+      const [sx, sy] = this.toScreen(tx, ty);
+      lights.push({ x: sx / px, y: sy / px, r: r * tile });
+    };
+    // 어스름할 때부터 불을 켠다
+    if (ambient[0] + ambient[1] + ambient[2] < 640) {
+      for (const [id, key] of this.lastSprite) {
+        const p = this.lastPos.get(id)!;
+        if (id === avatarId) add(p[0] + 0.5, p[1] + 0.6, 2.4);
+        else if (LAMPS.test(key)) add(p[0] + 0.5, p[1] + 0.6, 2.2);
+      }
+      if (sim.tiles.length) for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (LAMP_TILES.has(sim.tileAt(x, y) ?? '')) add(x + 0.5, y + 0.5, 1.9);
+    }
+    if (!this.lightCanvas || this.lightCanvas.width !== W || this.lightCanvas.height !== H) {
+      this.lightCanvas = makeCanvas(W, H);
+      this.lightImage = new ImageData(W, H);
+    }
+    const [wx, wy] = this.toScreen(0, 0);
+    paintLight(new Uint32Array(this.lightImage!.data.buffer), W, H, ambient, lights, -Math.round(wx / px), -Math.round(wy / px));
+    (this.lightCanvas.getContext('2d') as CanvasRenderingContext2D).putImageData(this.lightImage!, 0, 0);
+    ctx.save();
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.lightCanvas as CanvasImageSource, 0, 0, W * px, H * px);
+    ctx.restore();
   }
 
   private vfxHost(): VfxHost {

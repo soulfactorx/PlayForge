@@ -59,6 +59,8 @@ export interface AnimDef {
   loop: boolean;
   front: Pose[];
   side: Pose[];
+  /** 무기·보조 손 물건을 내려놓는 동작 (먹기·박수 등) */
+  emptyHands?: boolean;
 }
 
 const same = (ps: Pose[]) => ({ front: ps, side: ps });
@@ -200,6 +202,56 @@ export const DOLL_ANIMS = {
   angry: {
     label: '화남', ms: 90, loop: true,
     ...same([{ dx: -1, aM: 40, aO: 40, fx: 'anger' }, { dx: 1, aM: 45, aO: 45 }, { dx: -1, aM: 40, aO: 40 }, { dx: 1, aM: 45, aO: 45, fx: 'anger' }]),
+  },
+  // ─── 일상 동작 (nb3-pixel-character-craft의 NPC 동작 목록을 참고해 이 몸체에 맞게 새로 만든 자세) ───
+  wave: {
+    label: '손 흔들기', ms: 150, loop: true, emptyHands: true,
+    front: [{ aO: 150 }, { aO: 172, hr: -3 }, { aO: 150 }, { aO: 128, hr: 3 }],
+    side: [{ aM: 150 }, { aM: 172 }, { aM: 150 }, { aM: 128 }],
+  },
+  clap: {
+    label: '박수', ms: 110, loop: true, emptyHands: true,
+    front: [{ aM: 62, aO: 62, bob: 0 }, { aM: 22, aO: 22, mDy: -3, oDy: -3, bob: 1, fx: 'heart' }, { aM: 62, aO: 62 }, { aM: 22, aO: 22, mDy: -3, oDy: -3, bob: 1 }],
+    side: [{ aM: 95, aO: 60 }, { aM: 80, aO: 80, bob: 1, fx: 'heart' }, { aM: 95, aO: 60 }, { aM: 80, aO: 80, bob: 1 }],
+  },
+  bow: {
+    label: '인사', ms: 200, loop: true, emptyHands: true,
+    front: [{ hold: 1.5 }, { hy: 1, bob: 1 }, { hy: 3, bob: 2, blink: true, hold: 2.5 }, { hy: 1, bob: 1 }],
+    side: [{ hold: 1.5 }, { tilt: -14, aM: 10, aO: 10 }, { tilt: -32, aM: 26, aO: 26, hy: 1, blink: true, hold: 2.5 }, { tilt: -14, aM: 10, aO: 10 }],
+  },
+  eat: {
+    label: '먹기', ms: 170, loop: true, emptyHands: true,
+    front: [{ aM: 20, mDy: -2, hold: 1.5 }, { aM: 12, mDy: -6 }, { aM: 12, mDy: -7, hy: 1, hold: 1.5 }, { aM: 20, mDy: -2, hy: 1, blink: true }],
+    side: [{ aM: 50, hold: 1.5 }, { aM: 95 }, { aM: 118, hy: 1, hold: 1.5 }, { aM: 50, hy: 1, blink: true }],
+  },
+  drink: {
+    label: '마시기', ms: 220, loop: true, emptyHands: true,
+    front: [{ aO: 20, oDy: -2, hold: 2 }, { aO: 12, oDy: -6 }, { aO: 12, oDy: -7, hy: -1, blink: true, hold: 3 }, { aO: 16, oDy: -4 }],
+    side: [{ aM: 55, hold: 2 }, { aM: 100 }, { aM: 122, hr: 8, blink: true, hold: 3 }, { aM: 80 }],
+  },
+  chat: {
+    label: '이야기', ms: 190, loop: true, emptyHands: true,
+    front: [{ aM: 35 }, { aM: 60, mDy: -1, bob: 1, hr: 3 }, { aM: 30, aO: 30 }, { aO: 55, oDy: -1, bob: 1, hr: -3 }],
+    side: [{ aM: 40 }, { aM: 75, bob: 1 }, { aM: 45, aO: 25 }, { aM: 20, aO: 60, bob: 1 }],
+  },
+  surprised: {
+    label: '놀람', ms: 130, loop: true, emptyHands: true,
+    front: [{ dy: -2, aM: 115, aO: 115, hy: -1, fx: 'anger' }, { aM: 95, aO: 95, bob: 1, hold: 2 }, { aM: 88, aO: 88, hold: 2 }],
+    side: [{ dy: -2, dx: 1, aM: 110, aO: 90, tilt: 6, fx: 'anger' }, { dx: 1, aM: 90, aO: 80, tilt: 4, bob: 1, hold: 2 }, { dx: 1, aM: 85, aO: 75, tilt: 4, hold: 2 }],
+  },
+  stretch: {
+    label: '기지개', ms: 260, loop: true, emptyHands: true,
+    front: [{ aM: 60, aO: 60 }, { aM: 155, aO: 155, dy: -1, blink: true, hold: 2.5 }, { aM: 165, aO: 165, hr: 5, blink: true, hold: 1.5 }, { aM: 40, aO: 40, bob: 1 }],
+    side: [{ aM: 70, aO: 70 }, { aM: 165, aO: 160, tilt: 5, blink: true, hold: 2.5 }, { aM: 170, aO: 165, tilt: 8, blink: true, hold: 1.5 }, { aM: 30, aO: 30, bob: 1 }],
+  },
+  sleep: {
+    label: '잠자기', ms: 700, loop: true, emptyHands: true,
+    ...same([{ lie: true, blink: true }, { lie: true, blink: true, bob: 1 }]),
+  },
+  nap: {
+    label: '졸기', ms: 420, loop: true, emptyHands: true,
+    front: [{ dy: 3, uM: 3, uO: 3, hy: 1, blink: true, hold: 2 }, { dy: 3, uM: 3, uO: 3, hy: 2, blink: true, hold: 2 }, { dy: 3, uM: 3, uO: 3, hy: 3, hr: 6, blink: true }, { dy: 3, uM: 3, uO: 3, hold: 0.7 }],
+    side: [{ dy: 3, lM: 85, lO: 80, hr: -6, blink: true, hold: 2 }, { dy: 3, lM: 85, lO: 80, hr: -12, hy: 1, blink: true, hold: 2 }, { dy: 3, lM: 85, lO: 80, hr: -18, hy: 2, blink: true }, { dy: 3, lM: 85, lO: 80, hold: 0.7 }],
   },
 } satisfies Record<string, AnimDef>;
 

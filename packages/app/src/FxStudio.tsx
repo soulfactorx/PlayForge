@@ -1,10 +1,10 @@
 import {
   SPRITES, VFX_CATEGORY_KO, VFX_NAME_KO, actorFromSprite, clearFrame, composite, createFrame, createFx, customSpriteKeys,
-  gamePalette, loadVfx, snapRamp, snapRgba, type FxActor, type FxFrame, type FxModule,
+  gamePalette, loadPvfxSheet, loadVfx, pvfxReady, snapRamp, snapRgba, type FxActor, type FxFrame, type FxModule,
 } from '@playforge/render';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { PalettePicker } from './ArtStyle';
-import { download, downloadJson } from './doll-ui';
+import { download, downloadGif, downloadJson } from './doll-ui';
 import { ThemeToggle } from './theme';
 
 /** 효과 색 바꾸기 (어두운 → 밝은 순서의 색 목록) */
@@ -22,6 +22,9 @@ const RAMPS: { id: string; name: string; colors: string[] | null }[] = [
 const BGS = { dark: ['어두운 바탕', '#14131b'], grass: ['풀밭', '#62a84e'], light: ['밝은 바탕', '#e8e6f0'], none: ['투명', ''] } as const;
 type Bg = keyof typeof BGS;
 
+/** 분류: 'fire', PVFX는 'pvfx/fire' */
+const catOf = (id: string) => id.split('/').slice(0, -1).join('/');
+const catName = (c: string) => VFX_CATEGORY_KO[c.replace('pvfx/', '')] ?? c;
 const ko = (id: string, mod?: FxModule) => VFX_NAME_KO[id] ?? mod?.meta.name ?? id;
 
 /** 배우(캐릭터)를 프레임에 그린다: 발 = (x, y) */
@@ -117,19 +120,28 @@ export function FxStudio({ onExit }: { onExit: () => void }) {
   const [playing, setPlaying] = useState(true);
   const [pv, setPv] = useState(0);
   const ref = useRef<HTMLCanvasElement>(null);
+  const resultRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     void loadVfx().then(setLib);
   }, []);
 
   const ids = useMemo(() => (lib ? Object.keys(lib) : []), [lib]);
-  const cats = useMemo(() => [...new Set(ids.map((i) => i.split('/')[0]!))], [ids]);
+  const cats = useMemo(() => [...new Set(ids.map(catOf))], [ids]);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!lib) return [];
     if (s) return ids.filter((i) => ko(i, lib[i]).includes(s) || i.includes(s) || lib[i]!.meta.name.toLowerCase().includes(s) || (lib[i]!.meta.tags ?? []).some((t) => t.includes(s)));
-    return ids.filter((i) => i.startsWith(`${cat}/`));
+    return ids.filter((i) => catOf(i) === cat);
   }, [lib, ids, cat, q]);
+
+  // PVFX는 그림 시트라서 보이는 분류의 시트를 받은 뒤 다시 그린다
+  const sheetCats = [...new Set([...list, id].filter((i) => i.startsWith('pvfx/')).map((i) => i.split('/')[1]!))].join();
+  useEffect(() => {
+    const need = sheetCats.split(',').filter((c) => c && !pvfxReady(c));
+    if (need.length) void Promise.all(need.map(loadPvfxSheet)).then(() => setPv((v) => v + 1));
+  }, [sheetCats]);
+  const ready = (i: string) => !i.startsWith('pvfx/') || pvfxReady(i.split('/')[1]!);
 
   const mod = lib?.[id];
   const ramp = RAMPS.find((r) => r.id === rampId)?.colors ?? null;
@@ -190,7 +202,7 @@ export function FxStudio({ onExit }: { onExit: () => void }) {
     const tmp = document.createElement('canvas');
     tmp.width = w;
     tmp.height = h;
-    const name = id.replace('/', '-');
+    const name = id.replaceAll('/', '-');
     for (let i = 0; i < n; i++) {
       drawFrame(mod, fx, frame, o);
       tmp.getContext('2d')!.putImageData(toImage(frame, 'none'), 0, 0);
@@ -207,11 +219,32 @@ export function FxStudio({ onExit }: { onExit: () => void }) {
     downloadJson(`${name}.json`, {
       frames,
       meta: {
-        app: 'PlayForge (pixelfx, MIT)', version: '1', image: `${name}.png`, format: 'RGBA8888', size: { w: sheet.width, h: sheet.height },
+        app: id.startsWith('pvfx/') ? 'PlayForge (PVFX Foundry, CC0)' : 'PlayForge (pixelfx, MIT)', version: '1', image: `${name}.png`, format: 'RGBA8888', size: { w: sheet.width, h: sheet.height },
         scale: '1', frameTags: [{ name, from: 0, to: n - 1, direction: 'forward' }],
         pixelfx: { id, fps, loop: !!mod.meta.loop, columns: cols, pivot: { x: ox, y: oy } },
       },
     });
+  };
+
+  /** 움직이는 GIF (3배 확대, 초당 최대 20장) */
+  const exportGif = () => {
+    if (!mod) return;
+    const [w, h] = size(mod);
+    const fps = Math.min(20, mod.meta.fps ?? 20);
+    const n = Math.min(80, Math.max(1, Math.round((mod.meta.duration ?? 1) * fps)));
+    const o: Opts = { flip, seed, ramp, actor, showActor: true };
+    const fx = instance(mod, o);
+    const frame = createFrame(w, h);
+    const out = Array.from({ length: n }, () => {
+      drawFrame(mod, fx, frame, o);
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      c.getContext('2d')!.putImageData(toImage(frame, bg), 0, 0);
+      fx.update(1 / fps);
+      return c;
+    });
+    downloadGif(`${id.replaceAll('/', '-')}.gif`, out, out.map(() => 1000 / fps), 3);
   };
 
   const thumbKey = `${pv}|${gamePalette()?.join('') ?? ''}`;
@@ -230,7 +263,7 @@ export function FxStudio({ onExit }: { onExit: () => void }) {
         </div>
         <h1>이펙트 공방</h1>
         <p className="muted">
-          코드로 그리는 픽셀 아트 효과 {ids.length || 244}종 (pixelfx, MIT). 색을 바꾸고 캐릭터에 입혀 보고, 스프라이트 시트로 내보내거나 룰팩에서{' '}
+          픽셀 아트 효과 {ids.length || 497}종. 색을 바꾸고 캐릭터에 입혀 보고, 스프라이트 시트로 내보내거나 룰팩에서{' '}
           <code>vfx("이름", 엔티티)</code>로 게임에 띄웁니다. 효과의 도트 크기는 캐릭터와 같습니다.
         </p>
       </header>
@@ -240,19 +273,27 @@ export function FxStudio({ onExit }: { onExit: () => void }) {
           <section className="ws-card">
             <input id="fx-search" type="search" placeholder="효과 찾기 (이름·꼬리표)" value={q} onChange={(e) => setQ(e.target.value)} />
             <div className="fx-cats">
-              {cats.map((c) => (
-                <button key={c} className={!q && cat === c ? 'on' : ''} onClick={() => { setCat(c); setQ(''); }}>
-                  {VFX_CATEGORY_KO[c] ?? c} <span className="muted small">{ids.filter((i) => i.startsWith(`${c}/`)).length}</span>
-                </button>
-              ))}
+              {[false, true].map((sheet) => {
+                const group = cats.filter((c) => c.startsWith('pvfx/') === sheet);
+                return group.length > 0 && (
+                  <div key={String(sheet)} className="fx-cats">
+                    <h3>{sheet ? '그림 효과 (PVFX)' : '코드 효과 (pixelfx)'}</h3>
+                    {group.map((c) => (
+                      <button key={c} className={!q && cat === c ? 'on' : ''} onClick={() => { setCat(c); setQ(''); resultRef.current?.scrollIntoView({ block: 'start' }); }}>
+                        {catName(c)} <span className="muted small">{ids.filter((i) => catOf(i) === c).length}</span>
+                      </button>
+                    ))}
+                  </div>
+                );
+              })}
             </div>
           </section>
 
-          <section className="ws-card ws-result">
+          <section className="ws-card ws-result" ref={resultRef}>
             <div className="fx-grid">
               {list.map((i) => (
                 <button key={i} className={id === i ? 'on' : ''} onClick={() => setId(i)} title={lib[i]!.meta.desc}>
-                  <img src={thumb(i, lib[i]!, thumbKey)} alt="" />
+                  {ready(i) ? <img src={thumb(i, lib[i]!, thumbKey)} alt="" /> : <span className="fx-wait" aria-hidden="true" />}
                   <span className="small">{ko(i, lib[i])}</span>
                 </button>
               ))}
@@ -327,7 +368,10 @@ export function FxStudio({ onExit }: { onExit: () => void }) {
                   </label>
                 </div>
                 <h3>쓰기</h3>
-                <button onClick={exportSheet}>스프라이트 시트 (PNG + Aseprite JSON)</button>
+                <div className="row wrap">
+                  <button onClick={exportSheet}>스프라이트 시트 (PNG + Aseprite JSON)</button>
+                  <button onClick={exportGif}>GIF</button>
+                </div>
                 <p className="small">
                   룰팩에서: <code>vfx("{id}", self)</code>
                   <button className="ghost" onClick={() => void navigator.clipboard?.writeText(`vfx("${id}", self)`)}>
@@ -341,7 +385,7 @@ export function FxStudio({ onExit }: { onExit: () => void }) {
         </div>
       )}
       <p className="muted small fx-credit">
-        효과: <a href="https://github.com/patch-gg/pixelfx">pixelfx</a> (Patch, MIT) · 일부는 Hugo Duprez의 Sprite Fusion 효과(MIT)를 바탕으로 함.
+        효과: <a href="https://github.com/patch-gg/pixelfx">pixelfx</a> (Patch, MIT) · 일부는 Hugo Duprez의 Sprite Fusion 효과(MIT)를 바탕으로 함. 그림 효과: PVFX Foundry (CC0), <a href="https://github.com/Sunghwan0112/spritecast">spritecast</a>에서 가져옴.
       </p>
     </div>
   );

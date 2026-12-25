@@ -119,6 +119,11 @@ export function resolveParts(r: Recipe): ResolvedParts {
   return { bySlot, weapon: w?.weapon ?? 'none', long: Boolean(w?.long) };
 }
 
+/** 손에 든 것을 내려놓은 조합 */
+function emptyHanded(rp: ResolvedParts): ResolvedParts {
+  return { bySlot: { ...rp.bySlot, weapon: undefined, offhand: undefined }, weapon: 'none', long: false };
+}
+
 /** 앞모습 기준 무기 각도 (생략 시) */
 function restAngle(view: View, kind: WeaponKind, long: boolean): number {
   if (view === 'side') {
@@ -474,14 +479,15 @@ export function attackAnim(kind: WeaponKind): keyof typeof DOLL_ANIMS {
 
 /** 조합 하나로 모든 동작 x 4방향 프레임을 만든다 */
 export function buildDoll(r: Recipe, only?: DollAnim[]): DollSheet {
-  const rp = resolveParts(r);
+  const held = resolveParts(r);
   const pal = new PaletteBuilder();
   const sheet: DollSheet = { palette: pal.colors, anims: {}, ms: {}, durations: {}, loop: {} };
   const names = (only ?? (Object.keys(DOLL_ANIMS) as DollAnim[])).filter((n) => n !== 'attack' && n !== 'action') as (keyof typeof DOLL_ANIMS)[];
   const want = new Set(names);
-  if (!only || only.includes('attack') || only.includes('action')) want.add(attackAnim(rp.weapon));
+  if (!only || only.includes('attack') || only.includes('action')) want.add(attackAnim(held.weapon));
   for (const name of want) {
     const def: AnimDef = DOLL_ANIMS[name];
+    const rp = def.emptyHands ? emptyHanded(held) : held;
     const down = def.front.map((p) => finishFrame(r, rp, pal, 'down', p));
     const up = def.front.map((p) => finishFrame(r, rp, pal, 'up', p));
     const left = def.side.map((p) => finishFrame(r, rp, pal, 'side', p));
@@ -494,7 +500,7 @@ export function buildDoll(r: Recipe, only?: DollAnim[]): DollSheet {
     sheet.loop[name] = def.loop;
   }
   // 무기에 맞는 공격을 attack·action 이름으로도 (게임은 action을 쓴다)
-  const atk = attackAnim(rp.weapon);
+  const atk = attackAnim(held.weapon);
   if (want.has(atk)) {
     for (const alias of ['attack', 'action']) {
       if (only && !only.includes(alias as DollAnim)) continue;
@@ -509,9 +515,9 @@ export function buildDoll(r: Recipe, only?: DollAnim[]): DollSheet {
 
 /** 미리보기용: 한 프레임만 */
 export function dollFrame(r: Recipe, anim: keyof typeof DOLL_ANIMS, dir: 'down' | 'up' | 'left' | 'right', frame = 0): { palette: (string | null)[]; px: Uint8Array } {
-  const rp = resolveParts(r);
   const pal = new PaletteBuilder();
   const def: AnimDef = DOLL_ANIMS[anim];
+  const rp = def.emptyHands ? emptyHanded(resolveParts(r)) : resolveParts(r);
   const poses = dir === 'left' || dir === 'right' ? def.side : def.front;
   const pose = poses[frame % poses.length]!;
   const px = finishFrame(r, rp, pal, dir === 'down' ? 'down' : dir === 'up' ? 'up' : 'side', pose);
